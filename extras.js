@@ -438,7 +438,7 @@ function resumenDe(mk) {
   const cats = Object.keys(x.cat).filter(c => x.cat[c] > 0).sort((a, b) => x.cat[b] - x.cat[a]);
   const cambios = p ? cats.concat(Object.keys(p.cat)).filter((c, i, a) => a.indexOf(c) === i).map(c => ({ c, d: r2((x.cat[c] || 0) - (p.cat[c] || 0)) })).sort((a, b) => a.d - b.d) : [];
   return { mk, x, p, prevK, deuda, gastos, dias, cats, mejor: cambios[0] && cambios[0].d < 0 ? cambios[0] : null, peor: cambios.length && cambios[cambios.length - 1].d > 0 ? cambios[cambios.length - 1] : null,
-           pres: resumenMes(mk).presupuesto, ahorro: r2(x.ingreso - x.gasto) };
+           pres: resumenMes(mk).presupuesto, enPres: resumenMes(mk).enPres, ahorro: r2(x.ingreso - x.gasto) };
 }
 function vistaResumen() {
   const act = hoy().slice(0, 7);
@@ -449,7 +449,7 @@ function vistaResumen() {
   if (!x.gasto && !x.ingreso) return h + '<div class="list"><div class="empty">Sin registros en ' + nombreMes(MES_RES) + '.</div></div>';
   h += '<section class="hero" style="margin-top:0"><div class="lbl">' + (MES_RES === act ? 'Llevas gastado en ' + nom : 'En ' + nom + ' gastaste') + '</div><div class="big num">' + money(x.gasto, true) + '</div>' +
     '<div class="of">' + (R.pres ? 'de ' + money(R.pres, true) + ' de presupuesto' : '') + (dif !== null ? (R.pres ? ' · ' : '') + (dif > 0 ? '▲ ' + dif + '% más' : dif < 0 ? '▼ ' + Math.abs(dif) + '% menos' : 'igual') + ' que ' + MESES[+R.prevK.slice(5, 7) - 1] : '') + '</div>' +
-    (R.pres ? '<div class="meter" aria-hidden="true"><div class="' + (x.gasto > R.pres ? 'over' : '') + '" style="width:' + Math.min(100, x.gasto / R.pres * 100).toFixed(1) + '%"></div></div>' : '') + '</section>';
+    (R.pres ? '<div class="meter" aria-hidden="true"><div class="' + (R.enPres > R.pres ? 'over' : '') + '" style="width:' + Math.min(100, R.enPres / R.pres * 100).toFixed(1) + '%"></div></div>' : '') + '</section>';
   h += '<div class="grid2" style="margin-bottom:12px">' +
     '<div class="stat"><div class="muted">Ingresos</div><div class="amt sm num">' + money(x.ingreso, true) + '</div></div>' +
     '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num ' + (R.ahorro >= 0 ? 'green' : 'red') + '">' + money(R.ahorro, true) + '</div>' + (x.ingreso ? '<div class="sub">' + Math.round(R.ahorro / x.ingreso * 100) + '% de lo que entró</div>' : '') + '</div>' +
@@ -460,8 +460,8 @@ function vistaResumen() {
   const lo = [];
   if (R.mejor) lo.push('👍 Gastaste <b>' + money(-R.mejor.d, true) + ' menos</b> en ' + esc(R.mejor.c) + ' que en ' + MESES[+R.prevK.slice(5, 7) - 1] + '.');
   if (R.peor) lo.push('👀 <b>' + esc(R.peor.c) + '</b> subió ' + money(R.peor.d, true) + '.');
-  if (R.pres && x.gasto <= R.pres) lo.push('✅ Cerraste dentro de tu presupuesto.');
-  else if (R.pres) lo.push('⚠️ Te pasaste ' + money(x.gasto - R.pres, true) + ' del presupuesto.');
+  if (R.pres && R.enPres <= R.pres) lo.push('✅ Cerraste dentro de tu presupuesto.');
+  else if (R.pres) lo.push('⚠️ Te pasaste ' + money(R.enPres - R.pres, true) + ' del presupuesto.');
   metasActivas().forEach(m => lo.push(esc(m.icono || '🎯') + ' ' + esc(m.nombre) + ': llevas ' + Math.round((m.apartado || 0) / m.objetivo * 100) + '%.'));
   if (lo.length) h += '<div class="card"><div class="t1">Lo que destaca</div><ul class="ideas">' + lo.map(l => '<li>' + l + '</li>').join('') + '</ul></div>';
   if (R.gastos.length) h += '<div class="card"><div class="t1">Tus 5 gastos más grandes</div>' + R.gastos.slice(0, 5).map(g => '<div class="qrow"><span>' + emo(ICONO[g.categoria]) + esc(g.desc || g.categoria) + ' <span class="muted">' + fechaCorta(g.fecha) + '</span></span><b class="num">' + money(g.monto, true) + '</b></div>').join('') + '</div>';
@@ -562,7 +562,7 @@ function hojaAlcanza() {
   h += '<label class="amount"><span aria-hidden="true">$</span><input id="fAlc" inputmode="decimal" placeholder="¿Cuánto cuesta?" value="' + esc(F.monto) + '" ' + al('input', 'campoForm', 'monto') + ' ' + al('change', 'pintarHoja') + ' ' + al('keydown', 'enterSuelta') + ' aria-label="Precio"></label>';
   h += '<div class="fl">¿Con qué pagarías?</div><div class="pick" role="group" aria-label="Con qué">' + cuentasPara('Gasto').map(x => '<button class="' + (F.cuenta === x.nombre ? 'on' : '') + '" aria-pressed="' + (F.cuenta === x.nombre) + '" ' + al('click', 'setForm', 'cuenta', x.nombre) + '>' + esc(x.nombre) + '</button>').join('') + '</div>';
   if (!(monto > 0)) return h + '<p class="hint">Escribe el precio y te digo cómo queda tu quincena, tu tarjeta y tus metas.</p><div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
-  const rq = rangoQuincena(hoy()), presQ = resumenMes(hoy().slice(0, 7)).presupuesto / 2, quedaQ = r2(presQ - gastoNeto(rq.desde, rq.hasta)), p = patrimonio(), libre = r2(p.disp - apartadoMetas());
+  const rq = rangoQuincena(hoy()), presQ = resumenMes(hoy().slice(0, 7)).presupuesto / 2, quedaQ = r2(presQ - gastoPres(rq.desde, rq.hasta)), p = patrimonio(), libre = r2(p.disp - apartadoMetas());
   const meta = metasActivas().find(m => (m.apartado || 0) >= monto), credito = c && c.tipo === 'Crédito';
   let ver, cls;
   if (monto <= quedaQ && (credito || libre >= monto)) { cls = 'info'; ver = '✅ <b>Te alcanza con tu presupuesto.</b> Te quedarían ' + money(quedaQ - monto, true) + ' para el resto de la quincena.' + (credito && libre < monto ? ' Ojo: para la fecha de pago necesitas juntar ' + money(monto - Math.max(0, libre), true) + ' más de dinero libre.' : ''); }
@@ -589,7 +589,7 @@ function programarWidget() { if (!NATIVO || !DATA) return; clearTimeout(widgetT)
 function enviarWidget() {
   if (!NATIVO || !DATA) return;
   if (!fx('widget')) return nativo('Finanzas', 'actualizarWidget', { etiqueta: 'Finanzas', monto: '', sub: 'Toca para abrir', sub2: '' });
-  const rq = rangoQuincena(hoy()), pres = resumenMes(hoy().slice(0, 7)).presupuesto / 2, queda = r2(pres - gastoNeto(rq.desde, rq.hasta)), oculto = LS.get('fin_widget_discreto', false);
+  const rq = rangoQuincena(hoy()), pres = resumenMes(hoy().slice(0, 7)).presupuesto / 2, queda = r2(pres - gastoPres(rq.desde, rq.hasta)), oculto = LS.get('fin_widget_discreto', false);
   const g = DATA.cuentas.find(c => c.nombre === cuentaGastos()), ci = g && cicloTarjeta(g, hoy()), ps = g && pagoSinIntereses(g);
   nativo('Finanzas', 'actualizarWidget', {
     etiqueta: queda >= 0 ? 'Te quedan esta quincena' : 'Te pasaste esta quincena',

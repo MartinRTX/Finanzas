@@ -435,7 +435,7 @@ function flujo(hasta, opc) {
   ev.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : b.monto - a.monto));
   // Gasto para vivir: lo que te queda del presupuesto de este mes y el presupuesto completo de los que siguen
   const vm = vivirMensual(), mk0 = hoyK.slice(0, 7), r = resumenMes(mk0);
-  const gastadoMes = r2(r.neto - DATA.movs.filter(m => m.fijo && m.tipo === 'Gasto' && m.fecha.slice(0, 7) === mk0).reduce((s, m) => s + m.monto, 0));
+  const gastadoMes = r2(r.enPres - DATA.movs.filter(m => m.fijo && m.tipo === 'Gasto' && m.fecha.slice(0, 7) === mk0).reduce((s, m) => s + m.monto, 0));
   const porDia = f => { const mk = f.slice(0, 7); return mk === mk0 ? Math.max(0, vm - gastadoMes) / (diasDelMes(mk) - +hoyK.slice(8, 10) + 1) : vm / diasDelMes(mk); };
   // Saldo día por día
   let s = inicio, vivir = 0, bajo = { s: inicio, f: hoyK }, i = 0;

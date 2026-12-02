@@ -192,7 +192,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '8.0';
+const VERSION_APP = '8.1';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -459,9 +459,25 @@ function resumenMes(mk) {
   r.neto = r2(r.gastos - r.reembolsos);
   r.ahorro = r2(r.ingresos - r.neto + r.ajustes);
   r.presupuesto = catsGasto().reduce((s, c) => s + (c.presupuesto || 0), 0);
+  // Para el presupuesto: las compras a meses cuentan solo su mensualidad y las categorías sin presupuesto van aparte
+  cargosPresupuesto(mk + '-01', mk + '-' + pad(diasDelMes(mk))).forEach(x => {
+    const c = r.cat[x.categoria] || (r.cat[x.categoria] = { gasto: 0, reemb: 0 });
+    c.pres = (c.pres || 0) + x.monto;
+  });
+  r.enPres = 0; r.fuera = [];
+  Object.keys(r.cat).forEach(n => {
+    const v = presCat(r, n);
+    if (fueraDePresupuesto(n)) { if (Math.abs(v) > 0.004) r.fuera.push({ nombre: n, monto: v }); } else r.enPres += v;
+  });
+  r.enPres = r2(r.enPres);
+  r.fuera.sort((a, b) => b.monto - a.monto);
   return r;
 }
 const netoCat = (r, n) => { const c = r.cat[n]; return c ? r2(c.gasto - c.reemb) : 0; };
+// Lo que cuenta en el presupuesto de una categoría (las compras a meses, solo la mensualidad del mes)
+const presCat = (r, n) => { const c = r.cat[n]; return c ? r2(c.pres || 0) : 0; };
+// Categorías de gasto sin presupuesto (Educación, Viajes…): gastos únicos que no cuentan contra el presupuesto
+function fueraDePresupuesto(n) { const c = catsGasto().find(x => x.nombre === n); return !!c && !(c.presupuesto > 0); }
 function primerMes() {
   let mk = DATA.cuentas.reduce((a, c) => (c.fechaCorte && c.fechaCorte.slice(0, 7) < a ? c.fechaCorte.slice(0, 7) : a), hoy().slice(0, 7));
   DATA.movs.forEach(m => { if (m.fecha.slice(0, 7) < mk) mk = m.fecha.slice(0, 7); });
@@ -735,8 +751,8 @@ function avisos(r) {
   promesas().map(estadoPromesa).filter(e => e.atrasado > 0.5).forEach(e => lista.push({ p: 2, cls: '', h: '<b>' + esc(e.pr.persona) + '</b> quedó de pagarte ' + money(e.atrasado) + ' y va atrasado. <button class="linkbtn" ' + al('click', 'abrirPersona', e.pr.persona) + '>Ver</button>' }));
   const pasadas = [], cerca = [];
   catsGasto().forEach(c => {
-    const n = netoCat(r, c.nombre), p = c.presupuesto || 0;
-    if (n > 0 && n > p) pasadas.push(c.nombre + ' (' + money(n - p, true) + ' de más)');
+    const n = presCat(r, c.nombre), p = c.presupuesto || 0;
+    if (p > 0 && n > p) pasadas.push(c.nombre + ' (' + money(n - p, true) + ' de más)');
     else if (p > 0 && n >= p * 0.8) cerca.push(c.nombre);
   });
   if (pasadas.length) lista.push({ p: 1, cls: 'red', h: '<b>Te pasaste en:</b> ' + esc(pasadas.join(', ')) + '.' });
@@ -785,6 +801,26 @@ function gastoNeto(desde, hasta) {
   DATA.movs.forEach(m => { if (m.fecha >= desde && m.fecha <= hasta) { if (m.tipo === 'Gasto') g += m.monto; else if (m.tipo === 'Reembolso') g -= m.monto; } });
   return r2(g);
 }
+// El mismo día `n` meses después (si el mes es más corto, su último día)
+function mismoDiaMes(k, n) { const mk = mesSig(k.slice(0, 7), n); return conDia(mk, Math.min(+k.slice(8, 10), diasDelMes(mk))); }
+// Gastos y reembolsos como cuentan para el presupuesto: una compra a meses cuenta solo su mensualidad,
+// el mismo día de cada mes desde que compraste (la última lleva los centavos que sobren)
+function cargosPresupuesto(desde, hasta) {
+  const out = [];
+  DATA.movs.forEach(m => {
+    if (m.tipo !== 'Gasto' && m.tipo !== 'Reembolso') return;
+    if (!esMSI(m)) { if (m.fecha >= desde && m.fecha <= hasta) out.push({ fecha: m.fecha, monto: m.tipo === 'Gasto' ? m.monto : -m.monto, categoria: m.categoria, msi: false }); return; }
+    const men = mensualidad(m);
+    for (let k = 0; k < m.meses; k++) {
+      const f = mismoDiaMes(m.fecha, k);
+      if (f > hasta) break;
+      if (f >= desde) out.push({ fecha: f, monto: k === m.meses - 1 ? r2(m.monto - men * (m.meses - 1)) : men, categoria: m.categoria, msi: true });
+    }
+  });
+  return out;
+}
+// Lo que llevas gastado contra el presupuesto en un periodo (sin gastos únicos y con las compras a meses en mensualidades)
+function gastoPres(desde, hasta) { return r2(cargosPresupuesto(desde, hasta).reduce((s, x) => s + (fueraDePresupuesto(x.categoria) ? 0 : x.monto), 0)); }
 // Fijos que corresponden a un periodo (por su día; los que no tienen día van en la primera quincena)
 function fijosDelPeriodo(desde, hasta, tipo) {
   const mk = desde.slice(0, 7), q1 = desde.slice(8, 10) === '01';
@@ -842,7 +878,7 @@ function vistaInicio() {
   const mk = hoy().slice(0, 7), r = resumenMes(mk), p = patrimonio(), esQ = VISTA_HERO === 'Quincena';
   const rq = rangoQuincena(hoy());
   const desde = esQ ? rq.desde : mk + '-01', hasta = esQ ? rq.hasta : mk + '-' + pad(diasDelMes(mk));
-  const presupuesto = esQ ? r.presupuesto / 2 : r.presupuesto, neto = esQ ? gastoNeto(desde, hasta) : r.neto;
+  const presupuesto = esQ ? r.presupuesto / 2 : r.presupuesto, neto = esQ ? gastoPres(desde, hasta) : r.enPres;
   const queda = r2(presupuesto - neto), totalDias = esQ ? rq.dias : diasDelMes(mk), dia = difDias(desde, hoy()) + 1;
   const pct = presupuesto > 0 ? Math.min(100, neto / presupuesto * 100) : 0, ritmo = presupuesto * dia / totalDias;
   const cls = neto > presupuesto ? 'over' : neto > ritmo ? 'warn' : '';
@@ -1036,7 +1072,7 @@ function pintarLista() { const v = $('lista'); if (!v) return; const tenia = !!B
   if (tenia === !!barra) { const pos = $('buscar').selectionStart; pintar(); const b = $('buscar'); if (b) { b.focus(); b.setSelectionRange(pos, pos); } } }
 
 function vistaPresupuesto() {
-  const r = resumenMes(MES), queda = r2(r.presupuesto - r.neto);
+  const r = resumenMes(MES), queda = r2(r.presupuesto - r.enPres);
   let h = barraMes();
   h += '<div class="grid2" style="margin-bottom:12px">' +
     '<div class="stat"><div class="muted">Gasto neto</div><div class="amt sm num">' + money(r.neto) + '</div></div>' +
@@ -1045,19 +1081,21 @@ function vistaPresupuesto() {
     '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num' + (r.ahorro < 0 ? ' red' : ' green') + '">' + money(r.ahorro) + '</div></div></div>';
   if (MES === hoy().slice(0, 7)) h += tarjetaProyeccion(MES);
   if (r.ajustes) h += '<div class="note">Este mes hubo ' + money(Math.abs(r.ajustes)) + ' en ajustes al cuadrar: dinero que ' + (r.ajustes < 0 ? 'salió' : 'entró') + ' sin registrarse. Ya está contado en el ahorro.</div>';
+  if (r.fuera.length) h += '<div class="note info">Gastos únicos que no cuentan en tu presupuesto: ' + esc(r.fuera.map(x => x.nombre + ' ' + money(x.monto, true)).join(', ')) + '.</div>';
   if (r.prestado || r.cobrado) h += '<div class="note info">Prestaste ' + money(r.prestado) + ' y te pagaron ' + money(r.cobrado) + ' este mes. No cuenta como gasto ni ingreso.</div>';
   h += '<div class="list">' + catsGasto().map(c => {
-    const n = netoCat(r, c.nombre), p = c.presupuesto || 0;
-    const pct = p > 0 ? n / p * 100 : (n > 0 ? 100 : 0);
-    const cls = n > p ? 'over' : pct >= 80 ? 'warn' : '';
-    const resto = r2(p - n);
+    const fuera = !(c.presupuesto > 0), n = fuera ? netoCat(r, c.nombre) : presCat(r, c.nombre), p = c.presupuesto || 0;
+    const pct = p > 0 ? n / p * 100 : 0;
+    const cls = !fuera && n > p ? 'over' : pct >= 80 ? 'warn' : '';
+    const resto = fuera ? 0 : r2(p - n);
     return '<button class="cat" ' + al('click', 'abrirCategoria', c.nombre) + '><div class="top2"><span class="nm">' + emo(ICONO[c.nombre]) + esc(c.nombre) + '</span>' +
       '<span class="num t1' + (resto < 0 ? ' red' : '') + '">' + money(n, true) + '</span></div>' +
       '<div class="meter" aria-hidden="true"><div class="' + cls + '" style="width:' + Math.min(100, pct).toFixed(1) + '%"></div></div>' +
-      '<div class="sub"><span>' + (p ? 'de ' + money(p, true) : 'Sin presupuesto') + '</span><span class="' + (resto < 0 ? 'red' : '') + '">' +
+      '<div class="sub"><span>' + (p ? 'de ' + money(p, true) : n ? 'Gasto único: no cuenta en el presupuesto' : 'Sin presupuesto') + '</span><span class="' + (resto < 0 ? 'red' : '') + '">' +
       (resto < 0 ? money(-resto, true) + ' de más' : p ? 'quedan ' + money(resto, true) : '') + '</span></div></button>';
   }).join('') + '</div>';
-  h += '<p class="hint">Toca una categoría para ver sus movimientos o cambiar su presupuesto. El gasto neto ya descuenta los reembolsos.</p>';
+  h += '<p class="hint">Toca una categoría para ver sus movimientos o cambiar su presupuesto. El gasto neto ya descuenta los reembolsos.' +
+    ' Las compras a meses cuentan en tu presupuesto solo la mensualidad de cada mes, y las categorías sin presupuesto (gastos únicos) van aparte.</p>';
 
   // Pagos fijos
   const usados = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === MES).map(m => m.fijo));
@@ -2027,9 +2065,9 @@ function borrarMetaForm() {
 function proyeccionMes(mk) {
   const r = resumenMes(mk), D = diasDelMes(mk), d = Math.max(1, Math.min(D, difDias(mk + '-01', hoy()) + 1));
   const fijosReg = DATA.movs.filter(m => m.tipo === 'Gasto' && m.fijo && !/^auto:/.test(m.fijo) && m.fecha.slice(0, 7) === mk).reduce((t, m) => t + m.monto, 0);
-  // Las compras a meses son puntuales: cuentan en lo que llevas, pero no en tu ritmo diario
-  const msi = DATA.movs.filter(m => esMSI(m) && m.fecha.slice(0, 7) === mk).reduce((t, m) => t + m.monto, 0);
-  const variable = Math.max(0, r.neto - fijosReg - msi);
+  // Las mensualidades de compras a meses cuentan en lo que llevas, pero no en tu ritmo diario
+  const msi = cargosPresupuesto(mk + '-01', mk + '-' + pad(D)).filter(x => x.msi && !fueraDePresupuesto(x.categoria)).reduce((t, x) => t + x.monto, 0);
+  const variable = Math.max(0, r.enPres - fijosReg - msi);
   const pend = fijosPendientes(mk).filter(f => f.tipo === 'Gasto').reduce((t, f) => t + f.monto, 0);
   // Los primeros 10 días tu ritmo se mezcla con lo normal en tus meses anteriores (mediana, sin fijos), para que un día raro no dispare la cuenta
   const pm = porMes(movsAnalisis()), prev = Object.keys(pm).filter(k => k < mk && pm[k].gasto > 0).sort().slice(-3).map(k => pm[k].gasto).sort((a, b) => a - b);
@@ -2037,8 +2075,8 @@ function proyeccionMes(mk) {
   const diarioHist = prev.length ? Math.max(0, prev[Math.floor(prev.length / 2)] - fijosMes) / 30.4 : variable / d;
   const peso = Math.min(1, d / 10), diario = peso * (variable / d) + (1 - peso) * diarioHist;
   const restan = D - d;
-  return { proy: r2(r.neto + diario * restan + pend), presupuesto: r.presupuesto, diario: r2(diario), restan, neto: r.neto, pend: r2(pend),
-           maxDiario: restan > 0 ? r2((r.presupuesto - r.neto - pend) / restan) : null };
+  return { proy: r2(r.enPres + diario * restan + pend), presupuesto: r.presupuesto, diario: r2(diario), restan, neto: r.enPres, pend: r2(pend),
+           maxDiario: restan > 0 ? r2((r.presupuesto - r.enPres - pend) / restan) : null };
 }
 function tarjetaProyeccion(mk) {
   const p = proyeccionMes(mk), sobra = r2(p.presupuesto - p.proy), max = Math.max(p.proy, p.presupuesto) || 1;
