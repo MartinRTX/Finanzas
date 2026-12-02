@@ -356,7 +356,7 @@ function comandoVoz(texto) {
   }
   if (/\b(me deben)\b/.test(s)) { decir('Te deben ' + money(p.teDeben) + ' en total.'); return true; }
   if (/\b(me queda|me quedan|puedo gastar|como voy)\b/.test(s)) {
-    const rq = rangoQuincena(hoy()), queda = r2(resumenMes(hoy().slice(0, 7)).presupuesto / 2 - gastoNeto(rq.desde, rq.hasta));
+    const rq = rangoQuincena(hoy()), queda = r2(resumenMes(hoy().slice(0, 7)).presupuesto / 2 - gastoPres(rq.desde, rq.hasta));
     decir(queda >= 0 ? 'Te quedan ' + money(queda, true) + ' para gastar esta quincena.' : 'Esta quincena ya te pasaste ' + money(-queda, true) + ' del presupuesto.'); return true;
   }
   if (/\b(debo|deuda)\b/.test(s)) { decir('Debes ' + money(p.deuda) + ' en tus tarjetas y préstamos.'); return true; }
@@ -364,8 +364,8 @@ function comandoVoz(texto) {
   if (/\b(llevo|gaste|he gastado|va gastado|gastado)\b/.test(s)) {
     const mk = hoy().slice(0, 7), r = resumenMes(mk), cat = catsGasto().find(c => s.includes(' ' + sinAcentos(c.nombre) + ' ')) || (PISTAS_CAT.find(x => x[0].test(s)) || [])[1];
     const c = typeof cat === 'string' ? catsGasto().find(x => x.nombre === cat) : cat;
-    if (c) { const n = netoCat(r, c.nombre); decir('En ' + c.nombre + ' llevas ' + money(n, true) + ' este mes' + (c.presupuesto ? ', de ' + money(c.presupuesto, true) + ' de presupuesto.' : '.')); }
-    else decir('Este mes llevas ' + money(r.neto, true) + ' gastados de ' + money(r.presupuesto, true) + '.');
+    if (c) { const n = c.presupuesto > 0 ? presCat(r, c.nombre) : netoCat(r, c.nombre); decir('En ' + c.nombre + ' llevas ' + money(n, true) + ' este mes' + (c.presupuesto ? ', de ' + money(c.presupuesto, true) + ' de presupuesto.' : '.')); }
+    else decir('Este mes llevas ' + money(r.enPres, true) + ' gastados de ' + money(r.presupuesto, true) + '.');
     return true;
   }
   return false;

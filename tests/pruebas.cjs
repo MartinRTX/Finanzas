@@ -346,6 +346,38 @@ async function tarjetas(b, base) {
   await p.context().close();
 }
 
+async function presupuesto(b, base) {
+  console.log('• Presupuesto: compras a meses en mensualidades y gastos únicos aparte');
+  const p = await nuevaPagina(b, base);
+  const r = await p.evaluate(() => {
+    const mk = hoy().slice(0, 7), antes = resumenMes(mk), q = rangoQuincena(hoy()), qAntes = gastoPres(q.desde, q.hasta);
+    const cat = catsGasto().find(c => c.presupuesto > 0).nombre;
+    if (!DATA.categorias.some(c => c.nombre === 'Educación')) DATA.categorias.push({ nombre: 'Educación', tipo: 'Gasto', presupuesto: null, nota: '' });
+    else DATA.categorias.find(c => c.nombre === 'Educación').presupuesto = null;
+    DATA.movs.push({ id: 'pmsi', fecha: hoy(), tipo: 'Gasto', monto: 1200, cuenta: 'BBVA Oro', aCuenta: '', categoria: cat, desc: 'Reloj a meses', persona: '', fijo: '', meses: 12 });
+    DATA.movs.push({ id: 'puni', fecha: hoy(), tipo: 'Gasto', monto: 5000, cuenta: 'BBVA Oro', aCuenta: '', categoria: 'Educación', desc: 'Título', persona: '', fijo: '', meses: null });
+    const despues = resumenMes(mk), qDespues = gastoPres(q.desde, q.hasta);
+    const sig = resumenMes(mesSig(mk, 1)), fin = resumenMes(mesSig(mk, 11)), fuera = resumenMes(mesSig(mk, 12));
+    VER_AVISOS = true; const av = avisos(despues);
+    VISTA_HERO = 'Mes'; TAB = 'Inicio'; pintar();
+    const hero = document.querySelector('.hero').textContent;
+    MES = mk; TAB = 'Análisis'; SUB_ANALISIS = 'Este mes'; pintar();
+    const vista = document.body.textContent;
+    return { antes: antes.enPres, despues: despues.enPres, neto: [antes.neto, despues.neto], fuera: despues.fuera, qAntes, qDespues, sig: presCat(sig, cat), fin: presCat(fin, cat), ya: presCat(fuera, cat),
+             av, hero, vista, dias: [mismoDiaMes('2026-01-31', 1), mismoDiaMes('2026-11-30', 3)] };
+  });
+  ok(Math.abs(r.despues - r.antes - 100) < 0.01, 'una compra de $1,200 a 12 meses cuenta solo $100 en el presupuesto del mes', [r.antes, r.despues]);
+  ok(Math.abs(r.qDespues - r.qAntes - 100) < 0.01, 'en la quincena también cuenta solo la mensualidad', [r.qAntes, r.qDespues]);
+  ok(Math.abs(r.neto[1] - r.neto[0] - 6200) < 0.01, 'el gasto neto real sí trae las compras completas', r.neto);
+  ok(r.fuera.some(x => x.nombre === 'Educación' && Math.abs(x.monto - 5000) < 0.01), 'Educación (sin presupuesto) va aparte como gasto único', r.fuera);
+  ok(Math.abs(r.sig - 100) < 0.01 && Math.abs(r.fin - 100) < 0.01 && r.ya === 0, 'la mensualidad sigue los 12 meses y luego se acaba', [r.sig, r.fin, r.ya]);
+  ok(!/Educación \(/.test(r.av), 'no avisa que te pasaste en una categoría sin presupuesto', r.av);
+  ok(/Gastos únicos que no cuentan/.test(r.vista) && /Gasto único: no cuenta en el presupuesto/.test(r.vista), 'la vista de presupuesto explica los gastos únicos');
+  ok(r.dias[0] === '2026-02-28' && r.dias[1] === '2027-02-28', 'las mensualidades caen el mismo día (o el último del mes)', r.dias);
+  ok(p.errores.length === 0, 'presupuesto sin errores', p.errores);
+  await p.context().close();
+}
+
 async function voz(b, base) {
   console.log('• Voz y barra rápida: varias cosas en una frase y preguntas');
   const p = await nuevaPagina(b, base);
@@ -491,7 +523,7 @@ async function importar(b, base) {
   const s = await servidor(), base = 'http://127.0.0.1:' + s.address().port;
   const b = await chromium.launch();
   try {
-    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, voz, planear, importar]) await prueba(b, base);
+    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, voz, planear, importar]) await prueba(b, base);
   } catch (e) { ok(false, 'la prueba se cayó', e.message); }
   await b.close(); s.close();
   console.log('\n' + pasaron + ' revisiones pasaron, ' + fallas.length + ' fallaron.');

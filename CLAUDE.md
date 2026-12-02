@@ -40,6 +40,9 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
   compras a meses de antes y promociones "paga después", por mes de fecha límite; `estadoCuenta` no cobra los meses que
   vienen), `Promesas de pago` (por persona) e `Ingresos esperados`. `Mensualidades anteriores` es el formato viejo:
   se sigue leyendo y pasa a `Pagos programados` cuando se edita desde la app.
+- Presupuesto (`cargosPresupuesto`, `gastoPres`, `presCat`, `resumenMes().enPres`): las compras a meses cuentan solo su mensualidad
+  (el mismo día de cada mes) y las categorías sin presupuesto (Educación, Viajes…) son gastos únicos que van aparte (`r.fuera`).
+  `r.neto` y `netoCat` siguen siendo el gasto real completo.
 - `sw.js`: al publicar cambios de la app, subir `VERSION` (y `VERSION_APP` en `app.js`) para que los celulares actualicen.
 - `apk/`: cascarón Capacitor; `apk/native/java` (plugin, widgets, notificaciones, lector), `apk/res` (íconos y layouts),
   `apk/native/manifest-application.xml` (lo que se inserta en el manifiesto; el bloque `<!--LECTOR-->` se quita en la variante ligera).
