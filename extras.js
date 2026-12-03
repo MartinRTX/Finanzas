@@ -512,6 +512,7 @@ function eventosProximos(dias) {
       add(fecha, f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : emo(ICONO[f.categoria]).replace(/<[^>]+>/g, '').trim() || '📌', f.nombre, f.monto, f.tipo === 'Ingreso' ? 'in' : 'out', al('click', 'usarFijo', f.id));
     }
   });
+  if (typeof pagosUnicos === 'function') pagosUnicos().filter(p => !movDeUnico(p)).forEach(p => add(p.fecha, '📆', p.desc + ' (se registra solo)', p.monto, 'out', al('click', 'abrirPagoUnico', p.id)));
   cobrosEsperados().forEach(x => add(x.fecha, '🤝', x.persona + ' te paga', x.monto, 'in', al('click', 'abrirPersona', x.persona)));
   ingresosEsperados().forEach(x => add(x.f, '🎁', x.d, x.m, 'in', al('click', 'abrirFlujo')));
   metasActivas().filter(m => m.fecha).forEach(m => add(m.fecha, esc(m.icono || '🎯'), 'Meta: ' + m.nombre, Math.max(0, m.objetivo - (m.apartado || 0)), 'tr', al('click', 'abrirMeta', m.id)));
