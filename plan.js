@@ -316,7 +316,7 @@ function sugerenciasCuadre(c, d, difs) {
   });
   // 5. Rendimientos chicos en tu ahorro o débito
   if (d > 0 && !deuda && abs <= Math.max(500, Math.abs(saldo(c)) * 0.02) && catsIngreso().some(x => x.nombre === 'Rendimientos'))
-    out.push({ t: 'Rendimientos', mov: { tipo: 'Ingreso', monto: abs, cuenta: c.nombre, categoria: 'Rendimientos', desc: 'Rendimientos ' + c.nombre } });
+    out.push({ t: 'Rendimientos' + (typeof rendPendiente === 'function' && rendPendiente(c) && rendPendiente(c).monto >= 0.01 ? ' (estimado ' + money(rendPendiente(c).monto) + ')' : ''), mov: { tipo: 'Ingreso', monto: abs, cuenta: c.nombre, categoria: 'Rendimientos', desc: 'Rendimientos ' + c.nombre } });
   // 6. En una tarjeta: intereses o comisiones
   if (d < 0 && deuda && catsGasto().some(x => x.nombre === 'Intereses y comisiones'))
     out.push({ t: 'Intereses o comisión', mov: { tipo: 'Gasto', monto: abs, cuenta: c.nombre, categoria: 'Intereses y comisiones', desc: 'Intereses o comisión' } });
@@ -429,6 +429,8 @@ function flujo(hasta, opc) {
       });
     });
   });
+  // Pagos únicos programados que faltan (con tarjeta, en su fecha límite)
+  if (typeof unicosPendientes === 'function') unicosPendientes().forEach(x => add(x.fecha < hoyK ? hoyK : x.fecha, -x.sale, x.p.desc + (x.tarjeta ? ' (con ' + x.tarjeta + ')' : ''), '📆', 'fijo'));
   // Ingresos extra que esperas y lo que te prometieron pagar
   ingresosEsperados().forEach(x => add(x.f, x.m, x.d, '🎁', 'extra'));
   if (opc.promesas !== false) cobrosEsperados().forEach(x => add(x.fecha, x.monto, x.persona + ' te paga', '🤝', 'promesa'));

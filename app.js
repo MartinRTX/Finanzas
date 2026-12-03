@@ -192,7 +192,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '8.1';
+const VERSION_APP = '9.0';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -399,7 +399,7 @@ async function actualizar(avisar) {
   try {
     BASE = normalizar(await apiData());
     LS.set('fin_base', BASE); LS.set('fin_ultima', Date.now());
-    recalcular(); pagosDomiciliados(); pintar(); programarAvisos();
+    recalcular(); procesosSolos(); pintar(); programarAvisos();
     if (avisar === true) toast('Actualizado ✓');
   } catch (e) {
     if (!DATA) {
@@ -460,7 +460,9 @@ function resumenMes(mk) {
   r.ahorro = r2(r.ingresos - r.neto + r.ajustes);
   r.presupuesto = catsGasto().reduce((s, c) => s + (c.presupuesto || 0), 0);
   // Para el presupuesto: las compras a meses cuentan solo su mensualidad y las categorías sin presupuesto van aparte
+  const unicos = {};
   cargosPresupuesto(mk + '-01', mk + '-' + pad(diasDelMes(mk))).forEach(x => {
+    if (x.fuera) { unicos[x.desc] = (unicos[x.desc] || 0) + x.monto; return; }
     const c = r.cat[x.categoria] || (r.cat[x.categoria] = { gasto: 0, reemb: 0 });
     c.pres = (c.pres || 0) + x.monto;
   });
@@ -470,6 +472,7 @@ function resumenMes(mk) {
     if (fueraDePresupuesto(n)) { if (Math.abs(v) > 0.004) r.fuera.push({ nombre: n, monto: v }); } else r.enPres += v;
   });
   r.enPres = r2(r.enPres);
+  Object.keys(unicos).forEach(d => r.fuera.push({ nombre: d, monto: r2(unicos[d]) }));
   r.fuera.sort((a, b) => b.monto - a.monto);
   return r;
 }
@@ -809,18 +812,20 @@ function cargosPresupuesto(desde, hasta) {
   const out = [];
   DATA.movs.forEach(m => {
     if (m.tipo !== 'Gasto' && m.tipo !== 'Reembolso') return;
-    if (!esMSI(m)) { if (m.fecha >= desde && m.fecha <= hasta) out.push({ fecha: m.fecha, monto: m.tipo === 'Gasto' ? m.monto : -m.monto, categoria: m.categoria, msi: false }); return; }
+    if (!esMSI(m)) { if (m.fecha >= desde && m.fecha <= hasta) out.push({ fecha: m.fecha, monto: m.tipo === 'Gasto' ? m.monto : -m.monto, categoria: m.categoria, msi: false, fuera: unicoFuera(m), desc: m.desc || m.categoria }); return; }
     const men = mensualidad(m);
     for (let k = 0; k < m.meses; k++) {
       const f = mismoDiaMes(m.fecha, k);
       if (f > hasta) break;
-      if (f >= desde) out.push({ fecha: f, monto: k === m.meses - 1 ? r2(m.monto - men * (m.meses - 1)) : men, categoria: m.categoria, msi: true });
+      if (f >= desde) out.push({ fecha: f, monto: k === m.meses - 1 ? r2(m.monto - men * (m.meses - 1)) : men, categoria: m.categoria, msi: true, fuera: false, desc: m.desc || m.categoria });
     }
   });
   return out;
 }
 // Lo que llevas gastado contra el presupuesto en un periodo (sin gastos únicos y con las compras a meses en mensualidades)
-function gastoPres(desde, hasta) { return r2(cargosPresupuesto(desde, hasta).reduce((s, x) => s + (fueraDePresupuesto(x.categoria) ? 0 : x.monto), 0)); }
+function gastoPres(desde, hasta) { return r2(cargosPresupuesto(desde, hasta).reduce((s, x) => s + (x.fuera || fueraDePresupuesto(x.categoria) ? 0 : x.monto), 0)); }
+// Un pago único programado que marcaste como "no cuenta en el presupuesto" (automatico.js lo registra con fijo "unico:<id>:f")
+const unicoFuera = m => /^unico:.+:f$/.test(String(m.fijo || ''));
 // Fijos que corresponden a un periodo (por su día; los que no tienen día van en la primera quincena)
 function fijosDelPeriodo(desde, hasta, tipo) {
   const mk = desde.slice(0, 7), q1 = desde.slice(8, 10) === '01';
@@ -970,6 +975,11 @@ function pagarEstado(n) {
   const c = DATA.cuentas.find(x => x.nombre === n), ps = c && pagoSinIntereses(c);
   abrirRegistro({ tipo: 'Traspaso', aCuenta: n, monto: ps ? ps.falta : null, cuenta: c && c.domiciliado ? c.domiciliado : null, desc: ps ? 'Pago estado de cuenta ' + fechaCorta(ps.corte) : '' });
 }
+// Lo que la app registra sola al cargar: pagos domiciliados, pagos únicos programados y rendimientos estimados (automatico.js)
+function procesosSolos() {
+  pagosDomiciliados();
+  if (typeof cobrarPagosUnicos === 'function') { cobrarPagosUnicos(); rendimientosSolos(); }
+}
 // Tarjetas domiciliadas: en la fecha límite el banco cobra solo, así que la app registra ese pago (una vez por estado de cuenta)
 function pagosDomiciliados() {
   if (!DATA) return;
@@ -1025,7 +1035,9 @@ function filaMov(m) {
   } else if (esPersonaTipo(m.tipo)) {
     d2 = ACCION_PERSONA[m.tipo] + ', ' + m.cuenta; txt = (SALE_DINERO(m.tipo) ? '−' : '+') + money(m.monto); cls = SALE_DINERO(m.tipo) ? '' : ' in';
   } else {
-    d2 = (m.tipo === 'Reembolso' ? 'Reembolso: ' : '') + m.categoria + ', ' + m.cuenta + (esMSI(m) ? ' · ' + m.meses + ' MSI' : '');
+    const cp = m.tipo === 'Gasto' ? partesDe(m.id) : [];
+    d2 = (m.tipo === 'Reembolso' ? 'Reembolso: ' : '') + m.categoria + ', ' + m.cuenta + (esMSI(m) ? ' · ' + m.meses + ' MSI' : '') +
+      (cp.length ? ' · compartido con ' + cp.map(x => x.persona).join(', ') : '');
     if (m.tipo === 'Gasto') txt = '−' + money(m.monto); else { cls = ' in'; txt = '+' + money(m.monto); }
   }
   const t1 = esPersonaTipo(m.tipo) ? (m.persona + (m.desc ? ': ' + m.desc : '')) : (m.desc || (m.tipo === 'Traspaso' ? 'Traspaso' : m.tipo === 'Ajuste' ? 'Ajuste al cuadrar' : m.categoria));
@@ -1109,6 +1121,7 @@ function vistaPresupuesto() {
       '<button class="btn sm ghost" ' + al('click', 'abrirFijo', f.id) + '>Editar</button></div></div></div>';
   }).join('') + '</div>' : '<div class="list"><div class="empty">Sin pagos fijos. Agrega Spotify, seguros o tu quincena para registrarlos con un toque.</div></div>';
   const inactivos = DATA.fijos.filter(f => !fijoVigente(f));
+  if (typeof htmlPagosUnicos === 'function') h += htmlPagosUnicos();
   if (inactivos.length) h += '<details class="arch"><summary>Pausados o terminados (' + inactivos.length + ')</summary><div class="list">' + inactivos.map(f => '<div class="acc"><div class="tx"><span class="t1">' + esc(f.nombre) + '</span> <span class="muted">' + money(f.monto) + '</span><div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirFijo', f.id) + '>Editar</button></div></div></div>').join('') + '</div></details>';
   return h;
 }
@@ -1332,6 +1345,7 @@ function hojaDetalle() {
       (ps.msi ? '<div class="muted">Incluye ' + money(ps.msi) + ' de mensualidades a meses sin intereses.</div>' : '') +
       '<div class="muted">Aproximado con lo que registras' + (c.domiciliado ? '. Domiciliado desde ' + esc(c.domiciliado) + ': se registra solo en la fecha límite' : '') + '.</div>' : '') + '</div>';
   if (deuda && c.limite) h += '<div class="card">' + htmlUso(c) + '</div>';
+  if (!deuda && typeof htmlRendimientos === 'function') h += htmlRendimientos(c);
   const msi = deuda ? comprasMSI(c) : [];
   if (c.tipo === 'Crédito') h += htmlPagosProgramados(c);
   if (msi.length) h += '<div class="fl">Compras a meses</div><div class="card" style="padding:4px 16px">' + msi.map(x =>
@@ -1403,7 +1417,8 @@ function pintarHoja() {
   if (!FORM) return;
   const f = { mov: hojaMov, cat: hojaCategoria, cuadrar: hojaCuadrar, cuenta: hojaCuenta, nuevaCuenta: hojaNuevaCuenta, persona: hojaPersona,
               nuevaPersona: hojaNuevaPersona, fijo: hojaFijo, plan: hojaPlan, detalle: hojaDetalle, guia: hojaGuia, ajustes: hojaAjustes, meta: hojaMeta, catMes: hojaCatMes, ticket: hojaTicket, importar: hojaImportar, proximos: hojaProximos, alcanza: hojaAlcanza,
-              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado }[FORM.vista];
+              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado,
+              rendimiento: hojaRendimiento, pagoUnico: hojaPagoUnico }[FORM.vista];
   const a = document.activeElement, foco = a && a.id, sel = a && a.selectionStart, top = $('sheet').scrollTop;
   $('sheet').innerHTML = '<div class="grabzone" id="grab"><div class="grab"></div></div>' + f();
   $('sheet').scrollTop = top;
@@ -1462,6 +1477,12 @@ function abrirFormMov(m) {
   FORM = { vista: 'mov', id: m.id, tipo: m.tipo, monto: String(m.monto), cuenta: m.cuenta, aCuenta: m.aCuenta || null, categoria: m.categoria || null,
            persona: m.persona || null, desc: m.desc || '', fecha: m.fecha, fijo: m.fijo || '', registrado: m.registrado || null, err: m._error ? 'La hoja lo rechazó: ' + m._error : '', verTodas: true,
            msi: esMSI(m), meses: m.meses || null, ticket: m.ticket || '' };
+  const cp = m.tipo === 'Gasto' ? partesDe(m.id) : [];
+  if (cp.length) {
+    const suma = r2(cp.reduce((t, x) => t + x.monto, 0)), cada = cp[0].monto, iguales = cp.every(x => Math.abs(x.monto - cada) < 0.005);
+    Object.assign(FORM, { monto: String(r2(m.monto + suma)), dividir: true, con: cp.map(x => x.persona),
+      modoDiv: iguales && Math.abs(m.monto - cada) <= 0.01 * (cp.length + 1) ? 'iguales' : 'monto', parteDiv: String(cada) });
+  }
   const pl = planDeMov(m.id);
   if (pl) { const ms = Object.keys(pl.pagos).sort(); Object.assign(FORM, { despues: true, msi: false, despuesDesde: ms[0], despuesN: ms.length }); }
   abrirHoja(); pintarHoja(); enfocarTitulo();
@@ -1624,7 +1645,7 @@ function hojaMov() {
     if (t === 'Gasto' && c && esDeuda(c)) h += htmlFinanciamiento(c, FORM.fecha, monto);
     if (t === 'Gasto' && c && c.tipo === 'Crédito' && !FORM.despues) h += htmlMSI(c, monto);
     if (t === 'Gasto' && c && c.tipo === 'Crédito' && !FORM.msi) h += htmlPagaDespues(c, monto);
-    if (t === 'Gasto' && !ed && !((FORM.msi || FORM.despues) && c && c.tipo === 'Crédito')) h += htmlDividir(monto);
+    if (t === 'Gasto' && !((FORM.msi || FORM.despues) && c && c.tipo === 'Crédito')) h += htmlDividir(monto);
   }
   const ph = { Gasto: 'Ej. Oxxo, gasolina Pemex', Ingreso: 'Ej. Quincena', Traspaso: 'Ej. Pago tarjeta', Reembolso: 'Ej. Aaron me pagó la pizza', Ajuste: '', 'Presté': 'Ej. Para la renta', 'Me pagaron': 'Ej. Abono', 'Me prestaron': '', 'Le pagué': '' }[t] || '';
   h += '<div class="fl"><label for="fDesc">Descripción</label></div><input id="fDesc" class="inp" maxlength="200" autocomplete="off" placeholder="' + ph + '" value="' + esc(FORM.desc) + '" ' + al('input', 'escribirDesc') + ' ' + al('focus', 'enfocarDesc') + ' ' + al('change', 'cambiarDesc') + '>' +
@@ -1663,28 +1684,111 @@ function htmlMSI(c, monto) {
 }
 const mesDeCorte = (corte, n) => { const mk = mesSig(corte.slice(0, 7), n); return MESES[+mk.slice(5, 7) - 1] + ' ' + mk.slice(0, 4); };
 
-/* ---- Dividir un gasto entre varios ---- */
+/* ---- Dividir un gasto (gastos compartidos) ----
+ * Tu parte queda como Gasto y la de cada persona como "Presté" ligado al gasto (fijo "comp:<idGasto>|<categoría>"),
+ * con la misma fecha y cuenta. Si ya no te lo pagan o te lo pagan de otra forma, "Ya no me lo debe" regresa esa parte
+ * al gasto (y deja nota de cuándo). Al editar el gasto ves el total y las partes.
+ */
+const MARCA_COMP = 'comp:';
+function partesDe(gid) { const k = MARCA_COMP + gid + '|'; return DATA.movs.filter(m => m.tipo === 'Presté' && String(m.fijo || '').indexOf(k) === 0); }
+function infoParte(m) {
+  const f = String(m && m.fijo || '');
+  if (!m || m.tipo !== 'Presté' || f.indexOf(MARCA_COMP) !== 0) return null;
+  const i = f.indexOf('|');
+  return i < 0 ? null : { gid: f.slice(MARCA_COMP.length, i), categoria: f.slice(i + 1) };
+}
 function partesDividir(total) {
   const con = (FORM.con || []).slice();
   if (FORM.nuevaDivNombre && FORM.nuevaDivNombre.trim()) con.push(FORM.nuevaDivNombre.trim());
-  const n = con.length;
-  if (!n || total <= 0) return { con, cada: 0, tuya: total };
-  const cada = Math.floor(total / (n + 1) * 100) / 100;
-  return { con, cada, tuya: r2(total - cada * n) };
+  const n = con.length, modo = FORM.modoDiv || 'iguales';
+  if (!n || total <= 0) return { con, partes: [], tuya: total, cada: 0 };
+  let cada;
+  if (modo === 'todo') cada = Math.floor(total / n * 100) / 100;
+  else if (modo === 'monto') cada = Math.min(Math.max(0, parseMonto(FORM.parteDiv)), Math.floor(total / n * 100) / 100);
+  else cada = Math.floor(total / (n + 1) * 100) / 100;
+  const partes = con.map(nombre => ({ nombre, monto: cada }));
+  // Si pagan todo entre ellos, el primero se queda con los centavos que sobren
+  if (modo === 'todo') partes[0].monto = r2(total - cada * (n - 1));
+  return { con, partes, cada, tuya: modo === 'todo' ? 0 : r2(total - cada * n) };
 }
 function htmlDividir(monto) {
-  let h = '<button class="switch" role="switch" aria-checked="' + !!FORM.dividir + '" ' + al('click', 'setForm', 'dividir', !FORM.dividir) + '><span><b>Dividir con otros</b><br><span class="muted">Pagaste por varios: tu parte cuenta como gasto y lo de los demás queda como "te deben".</span></span><span class="knob" aria-hidden="true"></span></button>';
+  let h = '<button class="switch" role="switch" aria-checked="' + !!FORM.dividir + '" ' + al('click', 'setForm', 'dividir', !FORM.dividir) + '><span><b>Compartido con alguien</b><br><span class="muted">Tu parte cuenta como gasto y la de los demás queda como "te deben", con la fecha del gasto.</span></span><span class="knob" aria-hidden="true"></span></button>';
   if (!FORM.dividir) return h;
-  const con = FORM.con || [];
+  const con = FORM.con || [], modo = FORM.modoDiv || 'iguales';
   h += '<div class="fl">¿Con quién?</div><div class="pick" role="group" aria-label="Con quién">' + personasActivas().map(p => '<button class="' + (con.indexOf(p.nombre) >= 0 ? 'on' : '') + '" aria-pressed="' + (con.indexOf(p.nombre) >= 0) + '" ' + al('click', 'alternarCon', p.nombre) + '>' + esc(p.nombre) + '</button>').join('') +
     '<button class="mas" ' + al('click', 'setForm', 'nuevaDiv', true) + '>+ Otra persona</button></div>';
   if (FORM.nuevaDiv) h += '<input id="fNuevaDiv" class="inp" style="margin-top:8px" maxlength="40" placeholder="Nombre" value="' + esc(FORM.nuevaDivNombre || '') + '" ' + al('input', 'campoForm', 'nuevaDivNombre') + ' ' + al('change', 'pintarHoja') + '>';
+  h += '<div class="fl">¿Cuánto le toca?</div><div class="pick" role="group" aria-label="Cuánto le toca">' +
+    [['iguales', 'Partes iguales'], ['monto', 'Una cantidad'], ['todo', 'Todo (yo nada)']].map(x => '<button class="' + (modo === x[0] ? 'on' : '') + '" aria-pressed="' + (modo === x[0]) + '" ' + al('click', 'setForm', 'modoDiv', x[0]) + '>' + x[1] + '</button>').join('') + '</div>';
+  if (modo === 'monto') h += '<label class="amount" style="margin-top:8px;padding:4px 14px"><span style="font-size:22px" aria-hidden="true">$</span><input id="fParteDiv" inputmode="decimal" style="font-size:24px" placeholder="Le toca a cada quien" value="' + esc(FORM.parteDiv || '') + '" ' + al('input', 'campoForm', 'parteDiv') + ' ' + al('change', 'pintarHoja') + '></label>';
   const pr = partesDividir(monto);
   if (pr.con.length && monto > 0) h += '<div class="card flat" style="margin-top:10px"><div class="qrow"><span>Tu parte (gasto)</span><b class="num">' + money(pr.tuya) + '</b></div>' +
-    pr.con.map(n => '<div class="qrow"><span>' + esc(n) + ' te debe</span><b class="num green">' + money(pr.cada) + '</b></div>').join('') + '<div class="muted">Partes iguales entre ' + (pr.con.length + 1) + '.</div></div>';
+    pr.partes.map(x => '<div class="qrow"><span>' + esc(x.nombre) + ' te debe</span><b class="num green">' + money(x.monto) + '</b></div>').join('') +
+    '<div class="muted">' + (modo === 'iguales' ? 'Partes iguales entre ' + (pr.con.length + 1) + '.' : modo === 'todo' ? 'Lo pagaste tú, pero no era tuyo.' : 'El resto es tuyo.') + '</div></div>';
   return h;
 }
 function alternarCon(n) { const c = (FORM.con || []).slice(), i = c.indexOf(n); if (i >= 0) c.splice(i, 1); else c.push(n); setForm('con', c); }
+// Guarda el gasto compartido (nuevo o editado): tu parte como Gasto y la de cada quien como Presté ligado
+function guardarDividido(pr) {
+  const reg = Date.now(), gid = FORM.id || uid(), base = FORM.desc || FORM.categoria, viejo = FORM.id ? DATA.movs.find(x => x.id === FORM.id) : null;
+  const viejas = FORM.id ? partesDe(gid) : [], antes = (viejo ? [viejo] : []).concat(viejas).map(x => { const c = Object.assign({}, x); delete c._pend; return c; });
+  pr.con.forEach(nom => {
+    if (!DATA.personas.some(p => p.nombre.toLowerCase() === nom.toLowerCase())) encolar('guardarPersona', [{ nombre: nom, saldoCorte: 0, fechaCorte: minCorte() || hoy(), nota: '' }], true);
+  });
+  const nombreReal = nom => (DATA.personas.find(p => p.nombre.toLowerCase() === nom.toLowerCase()) || { nombre: nom }).nombre;
+  const nuevos = [];
+  if (pr.tuya > 0.004) {
+    const g = { id: gid, fecha: FORM.fecha, tipo: 'Gasto', monto: pr.tuya, cuenta: FORM.cuenta, aCuenta: '', categoria: FORM.categoria, desc: FORM.desc, registrado: FORM.registrado || reg, persona: '', fijo: FORM.fijo || '', meses: null, ticket: FORM.ticket || '' };
+    nuevos.push(g.id); encolar('guardarMov', [g], true);
+  } else if (viejo) encolar('borrarMov', [gid], true);
+  const usadas = [];
+  pr.partes.forEach((x, i) => {
+    const persona = nombreReal(x.nombre), prev = viejas.find(v => v.persona === persona && usadas.indexOf(v.id) < 0);
+    if (prev) usadas.push(prev.id);
+    const m = { id: prev ? prev.id : uid(), fecha: FORM.fecha, tipo: 'Presté', monto: x.monto, cuenta: FORM.cuenta, aCuenta: '', categoria: '', desc: 'Su parte de: ' + base,
+                registrado: prev ? prev.registrado : reg + i + 1, persona, fijo: MARCA_COMP + gid + '|' + FORM.categoria, meses: null };
+    nuevos.push(m.id); encolar('guardarMov', [m], true);
+  });
+  viejas.filter(v => usadas.indexOf(v.id) < 0).forEach(v => encolar('borrarMov', [v.id], true));
+  quitarDetectado(FORM.detectado);
+  LS.set('fin_ult_cuenta_Gasto', FORM.cuenta);
+  FORM._guardado = true; LS.del('fin_draft');
+  vibrar(15); cerrarHoja(); pintar();
+  const deshacer = () => { nuevos.forEach(id => { if (!antes.some(a => a.id === id)) encolar('borrarMov', [id], true); }); antes.forEach(a => encolar('guardarMov', [a], true)); pintar(); };
+  toast(viejo ? 'Cambios guardados' : 'Gasto compartido guardado', { txt: 'Deshacer', fn: deshacer });
+}
+// Al quitar "Compartido" de un gasto que sí lo estaba (o al cambiarle el tipo): las partes de los demás vuelven a ser tuyas
+function quitarPartes(gid, nota) {
+  const ps = partesDe(gid);
+  ps.forEach(p => encolar('borrarMov', [p.id], true));
+  return ps.length ? nota(ps) : '';
+}
+const notaRegreso = ps => ' · era compartido con ' + ps.map(p => p.persona + ' (' + money(p.monto) + ')').join(', ') + '; lo regresé el ' + fechaCorta(hoy());
+// "Ya no me lo debe": la parte de esa persona vuelve a ser gasto tuyo (te la pagó de otra forma o ya no te la va a pagar)
+function regresarCompartido(id) {
+  const p = DATA.movs.find(m => m.id === id), info = infoParte(p);
+  if (!info) return;
+  const g = DATA.movs.find(m => m.id === info.gid && m.tipo === 'Gasto'), cp = Object.assign({}, p), gc = g ? Object.assign({}, g) : null;
+  delete cp._pend; if (gc) delete gc._pend;
+  const nota = notaRegreso([p]), cat = catsGasto().some(c => c.nombre === info.categoria) ? info.categoria : (catsGasto().find(c => c.nombre === 'Otros') || catsGasto()[0] || {}).nombre;
+  const nuevo = g ? Object.assign({}, gc, { monto: r2(g.monto + p.monto), desc: ((g.desc || '') + nota).slice(0, 200) })
+    : { id: info.gid, fecha: p.fecha, tipo: 'Gasto', monto: p.monto, cuenta: p.cuenta, aCuenta: '', categoria: cat, desc: (String(p.desc || '').replace(/^Su parte de: /, '') + nota).slice(0, 200), registrado: Date.now(), persona: '', fijo: '', meses: null };
+  encolar('guardarMov', [nuevo], true);
+  encolar('borrarMov', [p.id], true);
+  const repintar = () => { pintar(); if (FORM && FORM.vista === 'persona') pintarHoja(); };
+  repintar();
+  toast('Listo: ' + money(p.monto) + ' vuelve a ser gasto tuyo', { txt: 'Deshacer', fn: () => { encolar('guardarMov', [cp], true); if (gc) encolar('guardarMov', [gc], true); else encolar('borrarMov', [nuevo.id], true); repintar(); } });
+}
+// En la hoja de la persona: lo que te debe de gastos compartidos, con su fecha
+function htmlCompartidos(p) {
+  const desde = sumarDias(hoy(), -180);
+  const l = DATA.movs.filter(m => m.persona === p.nombre && infoParte(m) && m.fecha >= desde).sort(ordenMov).slice(0, 30);
+  if (!l.length || saldoPersona(p) <= 0.004) return '';
+  return '<div class="fl" style="margin-top:16px">Gastos compartidos</div><div class="card" style="padding:4px 16px">' + l.map(m =>
+    '<div class="qrow"><span>' + esc(String(m.desc || '').replace(/^Su parte de: /, '')) + '<br><span class="muted">' + esc(fechaLarga(m.fecha)) + ' · ' + esc(m.cuenta) + '</span></span>' +
+    '<span style="text-align:right"><b class="num">' + money(m.monto) + '</b><br><button class="linkbtn" ' + al('click', 'regresarCompartido', m.id) + '>Ya no me lo debe</button></span></div>').join('') +
+    '</div><p class="hint">Si te lo pagó de otra forma o ya no te lo va a pagar, toca "Ya no me lo debe": vuelve a ser gasto tuyo y queda la nota de cuándo. Si te paga con dinero, usa "Me pagó".</p>';
+}
 function verCalc() { const c = $('calc'); if (c && $('fMonto')) c.textContent = textoCalc($('fMonto').value); }
 function guardarMovForm() {
   const t = FORM.tipo;
@@ -1713,10 +1817,15 @@ function guardarMovForm() {
     if (aviso) { FORM.confirmado = firma; FORM.err = aviso; pintarHoja(); vibrar([20, 40, 20]); return; }
   }
   if (nuevaPersona) encolar('guardarPersona', [{ nombre: nuevaPersona, saldoCorte: 0, fechaCorte: minCorte() || hoy(), nota: '' }], true);
-  if (t === 'Gasto' && nuevo && FORM.dividir && !usaMSI() && !FORM.despues) {
+  if (t === 'Gasto' && FORM.dividir && !usaMSI() && !FORM.despues) {
     const pr = partesDividir(monto);
-    if (pr.con.length) return guardarDividido(pr, monto);
+    if (pr.con.length) {
+      if (FORM.modoDiv === 'monto' && !(pr.cada > 0)) { FORM.err = 'Escribe cuánto le toca.'; pintarHoja(); return; }
+      return guardarDividido(pr);
+    }
   }
+  // Ya no está compartido (o cambió de tipo): las partes de los demás vuelven a ser tuyas
+  if (!nuevo) FORM.desc = (FORM.desc + quitarPartes(FORM.id, notaRegreso)).slice(0, 200);
   const m = { id: FORM.id || uid(), fecha: FORM.fecha, tipo: t, monto: monto, cuenta: FORM.cuenta, aCuenta: t === 'Traspaso' ? FORM.aCuenta : '',
               categoria: (t === 'Traspaso' || esPersonaTipo(t)) ? '' : FORM.categoria, desc: FORM.desc, registrado: FORM.registrado || Date.now(),
               persona: esPersonaTipo(t) ? FORM.persona : '', fijo: FORM.fijo || '', meses: usaMSI() ? FORM.meses : null, ticket: FORM.ticket || '' };
@@ -1734,33 +1843,17 @@ function guardarMovForm() {
   toast(nuevo ? nombre : 'Cambios guardados', nuevo ? { txt: 'Deshacer', fn: () => encolar('borrarMov', [m.id]) } : null);
 }
 function usaMSI() { const c = DATA.cuentas.find(x => x.nombre === FORM.cuenta); return FORM.tipo === 'Gasto' && !!FORM.msi && !!c && c.tipo === 'Crédito'; }
-function guardarDividido(pr, total) {
-  const ids = [], reg = Date.now(), base = FORM.desc || FORM.categoria;
-  pr.con.forEach(nom => {
-    if (!DATA.personas.some(p => p.nombre.toLowerCase() === nom.toLowerCase())) encolar('guardarPersona', [{ nombre: nom, saldoCorte: 0, fechaCorte: minCorte() || hoy(), nota: '' }], true);
-  });
-  const nombreReal = nom => (DATA.personas.find(p => p.nombre.toLowerCase() === nom.toLowerCase()) || { nombre: nom }).nombre;
-  const g = { id: uid(), fecha: FORM.fecha, tipo: 'Gasto', monto: pr.tuya, cuenta: FORM.cuenta, aCuenta: '', categoria: FORM.categoria, desc: (FORM.desc ? FORM.desc + ' · ' : '') + 'dividido entre ' + (pr.con.length + 1), registrado: reg, persona: '', fijo: '' };
-  ids.push(g.id); encolar('guardarMov', [g], true);
-  pr.con.forEach((nom, i) => {
-    const m = { id: uid(), fecha: FORM.fecha, tipo: 'Presté', monto: pr.cada, cuenta: FORM.cuenta, aCuenta: '', categoria: '', desc: 'Su parte de: ' + base, registrado: reg + i + 1, persona: nombreReal(nom), fijo: '' };
-    ids.push(m.id); encolar('guardarMov', [m], true);
-  });
-  LS.set('fin_ult_cuenta_Gasto', FORM.cuenta);
-  FORM._guardado = true; LS.del('fin_draft');
-  vibrar(15); cerrarHoja(); pintar();
-  toast('Gasto dividido entre ' + (pr.con.length + 1), { txt: 'Deshacer', fn: () => ids.forEach(id => encolar('borrarMov', [id], true)) || pintar() });
-}
 function borrarMovForm() {
   const m = DATA.movs.find(x => x.id === FORM.id);
   if (!m) return cerrarHoja();
   const copia = Object.assign({}, m); delete copia._pend;
   FORM._guardado = true;
-  const planes = planesPago(), suyo = planes.some(p => p.mov === m.id);
+  const planes = planesPago(), suyo = planes.some(p => p.mov === m.id), partes = partesDe(m.id).map(x => { const c = Object.assign({}, x); delete c._pend; return c; });
   encolar('borrarMov', [m.id]);
+  partes.forEach(x => encolar('borrarMov', [x.id], true));
   if (suyo) guardarPlanes(planes.filter(p => p.mov !== m.id));
   cerrarHoja();
-  toast('Movimiento eliminado', { txt: 'Deshacer', fn: () => { encolar('guardarMov', [copia]); if (suyo) guardarPlanes(planes); } });
+  toast('Movimiento eliminado' + (partes.length ? ' (y lo que te debían de él)' : ''), { txt: 'Deshacer', fn: () => { encolar('guardarMov', [copia]); partes.forEach(x => encolar('guardarMov', [x], true)); if (suyo) guardarPlanes(planes); } });
 }
 
 /* ---- Categoría: movimientos y presupuesto ---- */
@@ -1912,7 +2005,7 @@ function hojaPersona() {
   if (!p.archivada) h += '<div class="actgrid">' + (s >= 0
       ? '<button class="btn" ' + (s === 0 ? 'disabled' : '') + ' ' + al('click', 'abrirRegistro', { tipo: 'Me pagaron', persona: p.nombre }) + '>Me pagó</button><button class="btn ghost" ' + al('click', 'abrirRegistro', { tipo: 'Presté', persona: p.nombre }) + '>Le presté</button><button class="btn ghost" ' + al('click', 'abrirRegistro', { tipo: 'Me prestaron', persona: p.nombre }) + '>Me prestó</button>'
       : '<button class="btn" ' + al('click', 'abrirRegistro', { tipo: 'Le pagué', persona: p.nombre }) + '>Le pagué</button><button class="btn ghost" ' + al('click', 'abrirRegistro', { tipo: 'Me prestaron', persona: p.nombre }) + '>Me prestó más</button><button class="btn ghost" ' + al('click', 'abrirRegistro', { tipo: 'Presté', persona: p.nombre }) + '>Le presté</button>') + '</div>';
-  if (!p.archivada) h += htmlPromesas(p);
+  if (!p.archivada) h += htmlPromesas(p) + htmlCompartidos(p);
   h += '<div class="fl"><label for="fNom">Nombre</label></div><input id="fNom" class="inp" maxlength="40" value="' + esc(FORM.nuevo) + '" ' + al('input', 'campoForm', 'nuevo') + '>';
   h += '<div class="fl"><label for="fNota">Nota</label></div><input id="fNota" class="inp" maxlength="200" value="' + esc(FORM.nota) + '" ' + al('input', 'campoForm', 'nota') + '>';
   if (movs.length) h += '<div class="fl" style="margin-top:16px">Historial</div><div class="list">' + movs.map(filaMov).join('') + '</div>';
@@ -2066,7 +2159,7 @@ function proyeccionMes(mk) {
   const r = resumenMes(mk), D = diasDelMes(mk), d = Math.max(1, Math.min(D, difDias(mk + '-01', hoy()) + 1));
   const fijosReg = DATA.movs.filter(m => m.tipo === 'Gasto' && m.fijo && !/^auto:/.test(m.fijo) && m.fecha.slice(0, 7) === mk).reduce((t, m) => t + m.monto, 0);
   // Las mensualidades de compras a meses cuentan en lo que llevas, pero no en tu ritmo diario
-  const msi = cargosPresupuesto(mk + '-01', mk + '-' + pad(D)).filter(x => x.msi && !fueraDePresupuesto(x.categoria)).reduce((t, x) => t + x.monto, 0);
+  const msi = cargosPresupuesto(mk + '-01', mk + '-' + pad(D)).filter(x => x.msi && !x.fuera && !fueraDePresupuesto(x.categoria)).reduce((t, x) => t + x.monto, 0);
   const variable = Math.max(0, r.enPres - fijosReg - msi);
   const pend = fijosPendientes(mk).filter(f => f.tipo === 'Gasto').reduce((t, f) => t + f.monto, 0);
   // Los primeros 10 días tu ritmo se mezcla con lo normal en tus meses anteriores (mediana, sin fijos), para que un día raro no dispare la cuenta

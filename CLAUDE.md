@@ -31,7 +31,8 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
 ## Estructura
 
 - `index.html` (estilos y esqueleto), `app.js` (núcleo), `extras.js` (módulos v6), `rapido.js` (registro rápido y voz),
-  `plan.js` (v8: pagos programados, promesas de pago, Cuadrar todo y ¿Cómo voy a quedar?).
+  `plan.js` (v8: pagos programados, promesas de pago, Cuadrar todo y ¿Cómo voy a quedar?),
+  `automatico.js` (v9: rendimientos estimados y pagos únicos programados que se registran solos al abrir la app).
 - Botones: **nunca** `onclick="…"` ni otro atributo `on*` (la CSP es `script-src 'self'` y los bloquea). Se escribe
   `al('click', 'nombreFuncion', arg1, …)` (también `input`, `change`, `keydown`, `focus`, `mousedown`); la función debe ser
   una `function` global, recibe los argumentos (JSON) con `this` = el elemento y `EVENTO` = el evento. `tema.js` va aparte
@@ -43,6 +44,11 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
 - Presupuesto (`cargosPresupuesto`, `gastoPres`, `presCat`, `resumenMes().enPres`): las compras a meses cuentan solo su mensualidad
   (el mismo día de cada mes) y las categorías sin presupuesto (Educación, Viajes…) son gastos únicos que van aparte (`r.fuera`).
   `r.neto` y `netoCat` siguen siendo el gasto real completo.
+- Gastos compartidos (`app.js`, "Compartido con alguien"): tu parte es el Gasto y la de cada persona un `Presté` ligado
+  con `fijo = "comp:<idGasto>|<categoría>"`. "Ya no me lo debe" (`regresarCompartido`) regresa esa parte al gasto con nota.
+- Config de `automatico.js`: `Rendimientos` ({ cuenta: [{ desde, tasa, tope, tasa2 }] }, se registran solos cada 7 días con
+  `fijo = "rend:<hasta>"`) y `Pagos únicos` (se registran en su fecha con `fijo = "unico:<id>"` o `"unico:<id>:f"` si no
+  cuentan en el presupuesto; pueden pausar un pago fijo).
 - `sw.js`: al publicar cambios de la app, subir `VERSION` (y `VERSION_APP` en `app.js`) para que los celulares actualicen.
 - `apk/`: cascarón Capacitor; `apk/native/java` (plugin, widgets, notificaciones, lector), `apk/res` (íconos y layouts),
   `apk/native/manifest-application.xml` (lo que se inserta en el manifiesto; el bloque `<!--LECTOR-->` se quita en la variante ligera).

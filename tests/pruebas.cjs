@@ -378,6 +378,113 @@ async function presupuesto(b, base) {
   await p.context().close();
 }
 
+async function automatico(b, base) {
+  console.log('• Gastos compartidos, rendimientos solos y pagos únicos programados');
+  const p = await nuevaPagina(b, base);
+  const guardar = async (o) => p.evaluate(o => {
+    abrirRegistro({ tipo: 'Gasto', monto: o.monto, categoria: o.cat, desc: o.desc });
+    Object.assign(FORM, { cuenta: o.cuenta || 'BBVA Oro', dividir: true, con: o.con, modoDiv: o.modo || 'iguales', parteDiv: o.parte || '' });
+    pintarHoja(); $('fMonto').value = String(o.monto); $('fDesc').value = o.desc; guardarMovForm();
+  }, o).then(() => p.waitForTimeout(1200));
+  // Nuevo gasto compartido, mitad y mitad
+  await guardar({ monto: 500, cat: 'Salidas', desc: 'Cena zoo', con: ['Lore'] });
+  let r = await p.evaluate(() => {
+    const g = DATA.movs.find(m => m.tipo === 'Gasto' && m.desc === 'Cena zoo'), ps = g ? partesDe(g.id) : [];
+    return { g: g && g.monto, ps: ps.map(x => [x.persona, x.monto, x.fecha === g.fecha, x.cuenta]), id: g && g.id, fila: g ? filaMov(g) : '' };
+  });
+  ok(r.g === 250 && r.ps.length === 1 && r.ps[0][0] === 'Lore' && r.ps[0][1] === 250 && r.ps[0][2] && r.ps[0][3] === 'BBVA Oro', 'compartido: tu parte es gasto y la suya queda como te debe, con la misma fecha', r);
+  ok(/compartido con Lore/.test(r.fila), 'la lista dice con quién se compartió');
+  const gid = r.id;
+  // Al editar se ve el total y se puede cambiar a una cantidad
+  r = await p.evaluate(id => {
+    editarMov(id); const vio = { monto: FORM.monto, dividir: FORM.dividir, con: FORM.con, modo: FORM.modoDiv };
+    const pid = partesDe(id)[0].id;
+    Object.assign(FORM, { modoDiv: 'monto', parteDiv: '100' }); pintarHoja(); $('fMonto').value = '500'; guardarMovForm();
+    const g = DATA.movs.find(m => m.id === id), ps = partesDe(id);
+    return { vio, g: g.monto, ps: ps.map(x => x.monto), mismo: ps[0] && ps[0].id === pid };
+  }, gid);
+  await p.waitForTimeout(1200);
+  ok(r.vio.monto === '500' && r.vio.dividir && r.vio.con[0] === 'Lore' && r.vio.modo === 'iguales', 'al editar ves el total y con quién', r.vio);
+  ok(r.g === 400 && r.ps.length === 1 && r.ps[0] === 100 && r.mismo, 'cambiar a "una cantidad" ajusta las partes sin duplicar', r);
+  // La hoja de la persona lo muestra con fecha; "Ya no me lo debe" lo regresa a gasto tuyo
+  r = await p.evaluate(id => {
+    abrirPersona('Lore'); const html = $('sheet').innerHTML;
+    const antes = saldoPersona(DATA.personas.find(x => x.nombre === 'Lore'));
+    regresarCompartido(partesDe(id)[0].id);
+    const g = DATA.movs.find(m => m.id === id);
+    return { html, g: g.monto, desc: g.desc, partes: partesDe(id).length, dif: r2(antes - saldoPersona(DATA.personas.find(x => x.nombre === 'Lore'))) };
+  }, gid);
+  await p.waitForTimeout(1200);
+  ok(/Gastos compartidos/.test(r.html) && /Cena zoo/.test(r.html) && /Ya no me lo debe/.test(r.html), 'la persona ve sus gastos compartidos con fecha');
+  ok(r.g === 500 && r.partes === 0 && /era compartido con Lore/.test(r.desc) && r.dif === 100, '"Ya no me lo debe" regresa todo al gasto y deja nota', r);
+  // "Todo (yo nada)": no queda gasto tuyo; al regresarlo se crea el gasto
+  await p.evaluate(() => cerrarHojaReal()); await p.waitForTimeout(280);
+  await guardar({ monto: 300, cat: 'Salidas', desc: 'Boletos de Ale', con: ['Ale'], modo: 'todo' });
+  r = await p.evaluate(() => {
+    const g = DATA.movs.find(m => m.tipo === 'Gasto' && m.desc === 'Boletos de Ale'), pr = DATA.movs.find(m => m.tipo === 'Presté' && m.persona === 'Ale' && /Boletos de Ale/.test(m.desc));
+    const sinGasto = !g && pr && pr.monto === 300;
+    regresarCompartido(pr.id);
+    const g2 = DATA.movs.find(m => m.tipo === 'Gasto' && /^Boletos de Ale/.test(m.desc));
+    return { sinGasto, g2: g2 && [g2.monto, g2.categoria, g2.cuenta] };
+  });
+  ok(r.sinGasto && r.g2 && r.g2[0] === 300 && r.g2[1] === 'Salidas' && r.g2[2] === 'BBVA Oro', '"todo" lo debe la otra persona y se puede regresar', r);
+  // Quitar "Compartido" al editar
+  await guardar({ monto: 200, cat: 'Comida y antojos', desc: 'Tacos', con: ['Lore'] });
+  r = await p.evaluate(() => {
+    const g = DATA.movs.find(m => m.tipo === 'Gasto' && m.desc === 'Tacos'); editarMov(g.id);
+    FORM.dividir = false; pintarHoja(); guardarMovForm();
+    const g2 = DATA.movs.find(m => m.id === g.id);
+    return { m: g2.monto, partes: partesDe(g.id).length, desc: g2.desc };
+  });
+  ok(r.m === 200 && r.partes === 0 && /era compartido/.test(r.desc), 'quitar "Compartido" al editar regresa todo a tu gasto', r);
+
+  // Rendimientos: con tope, por días, con cambio de tasa y sin duplicar
+  r = await p.evaluate(() => {
+    const tope = interesDia(30000, { tasa: 15, tope: 25000, tasa2: 7 });
+    const c = DATA.cuentas.find(x => x.nombre === 'Revolut'), d10 = sumarDias(hoy(), -10), d5 = sumarDias(hoy(), -5);
+    encolar('guardarConfig', ['Rendimientos', JSON.stringify({ Revolut: [{ desde: d10, tasa: 15 }, { desde: d5, tasa: 10 }] })], true);
+    const desde = ultimoRend(c) > d10 ? ultimoRend(c) : d10;
+    let esperado = 0;
+    for (let f = desde; f < hoy(); f = sumarDias(f, 1)) esperado += Math.max(0, saldo(c, f)) * (f >= d5 ? 0.10 : 0.15) / 365;
+    const pend = rendPendiente(c);
+    rendimientosSolos(); const n1 = DATA.movs.filter(m => /^rend:/.test(m.fijo || '')).length;
+    rendimientosSolos(); const n2 = DATA.movs.filter(m => /^rend:/.test(m.fijo || '')).length;
+    const reg = DATA.movs.find(m => /^rend:/.test(m.fijo || ''));
+    abrirDetalle('Revolut'); const html = $('sheet').innerHTML;
+    return { tope, esperado: r2(esperado), pend, n1, n2, reg: reg && [reg.monto, reg.tipo, reg.categoria, reg.fecha === hoy()], html, despues: rendPendiente(c).dias };
+  });
+  ok(Math.abs(r.tope - (25000 * 15 + 5000 * 7) / 100 / 365) < 1e-9, 'el tope: lo que pasa del tope gana la segunda tasa');
+  ok(Math.abs(r.pend.monto - r.esperado) < 0.011 && r.pend.monto > 0, 'el estimado usa la tasa vieja antes del cambio y la nueva después', [r.pend, r.esperado]);
+  ok((r.pend.dias >= 7 ? r.n1 === 1 : r.n1 === 0) && r.n2 === r.n1, 'se registran solos cada 7 días y no se duplican', [r.pend.dias, r.n1, r.n2]);
+  ok(!r.reg || (r.reg[0] === r.pend.monto && r.reg[1] === 'Ingreso' && r.reg[2] === 'Rendimientos' && r.reg[3]), 'se registran como ingreso de rendimientos con fecha de hoy', r.reg);
+  ok(/Rendimientos/.test(r.html) && /Cambiar tasa/.test(r.html) && /10%/.test(r.html), 'la cuenta muestra la tasa actual y para cambiarla');
+  ok(r.n1 === 0 || r.despues === 0, 'después de registrar ya no queda pendiente', r.despues);
+
+  // Pagos únicos: se cobran solos, pausan el fijo, no cuentan en el presupuesto y salen en lo que viene
+  r = await p.evaluate(() => {
+    const ayer = sumarDias(hoy(), -1), mk = ayer.slice(0, 7), antes = resumenMes(mk);
+    encolar('guardarConfig', ['Pagos únicos', JSON.stringify([
+      { id: 'u1', fecha: ayer, tipo: 'Gasto', monto: 9397.3, cuenta: 'BBVA Oro', categoria: 'Suscripciones y seguros', desc: 'Seguro de contado', fuera: true, apagarFijo: 'fijo-inbursa' },
+      { id: 'u2', fecha: sumarDias(hoy(), 10), tipo: 'Gasto', monto: 1000, cuenta: 'BBVA Débito', categoria: 'Otros', desc: 'Inscripción', fuera: false, apagarFijo: '' },
+      { id: 'mal', fecha: 'ayer', tipo: 'Gasto', monto: -5, cuenta: '<img>' }])], true);
+    cobrarPagosUnicos(); cobrarPagosUnicos();
+    const regs = DATA.movs.filter(m => /^unico:/.test(m.fijo || ''));
+    const despues = resumenMes(mk), fijo = DATA.fijos.find(f => f.id === 'fijo-inbursa');
+    const fl = flujo(sumarDias(hoy(), 40)), prox = eventosProximos(30);
+    TAB = 'Análisis'; SUB_ANALISIS = 'Este mes'; MES = hoy().slice(0, 7); pintar(); const vista = document.body.textContent;
+    abrirPagoUnico('u2'); const hoja = $('sheet').innerHTML;
+    return { regs: regs.map(m => [m.fijo, m.monto, m.fecha === ayer]), fijo: fijo.activo, enPres: [antes.enPres, despues.enPres], fuera: despues.fuera.map(x => x.nombre),
+             fl: fl.ev.some(e => /Inscripción/.test(e.t) && Math.abs(e.monto + 1000) < 0.01), prox: prox.some(e => /Inscripción/.test(e.t)), vista, hoja };
+  });
+  ok(r.regs.length === 1 && r.regs[0][0] === 'unico:u1:f' && r.regs[0][1] === 9397.3 && r.regs[0][2], 'el pago único se registra solo en su fecha, una sola vez', r.regs);
+  ok(r.fijo === false, 'y pausa el pago fijo que elegiste');
+  ok(Math.abs(r.enPres[0] - r.enPres[1]) < 0.01 && r.fuera.indexOf('Seguro de contado') >= 0, 'si no cuenta en el presupuesto, sale como gasto único', r);
+  ok(r.fl && r.prox, 'los que faltan salen en ¿Cómo voy a quedar? y en Próximos');
+  ok(/Pagos únicos programados/.test(r.vista) && /Inscripción/.test(r.vista) && /pausar el pago fijo/.test(r.hoja), 'la lista y la hoja de pagos únicos se ven');
+  ok(p.errores.length === 0, 'automático sin errores', p.errores);
+  await p.context().close();
+}
+
 async function voz(b, base) {
   console.log('• Voz y barra rápida: varias cosas en una frase y preguntas');
   const p = await nuevaPagina(b, base);
@@ -523,7 +630,7 @@ async function importar(b, base) {
   const s = await servidor(), base = 'http://127.0.0.1:' + s.address().port;
   const b = await chromium.launch();
   try {
-    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, voz, planear, importar]) await prueba(b, base);
+    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, importar]) await prueba(b, base);
   } catch (e) { ok(false, 'la prueba se cayó', e.message); }
   await b.close(); s.close();
   console.log('\n' + pasaron + ' revisiones pasaron, ' + fallas.length + ' fallaron.');
