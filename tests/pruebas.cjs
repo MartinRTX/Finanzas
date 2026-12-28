@@ -374,6 +374,21 @@ async function presupuesto(b, base) {
   ok(!/Educación \(/.test(r.av), 'no avisa que te pasaste en una categoría sin presupuesto', r.av);
   ok(/Gastos únicos que no cuentan/.test(r.vista) && /Gasto único: no cuenta en el presupuesto/.test(r.vista), 'la vista de presupuesto explica los gastos únicos');
   ok(r.dias[0] === '2026-02-28' && r.dias[1] === '2027-02-28', 'las mensualidades caen el mismo día (o el último del mes)', r.dias);
+  const s = await p.evaluate(() => {
+    const mk = hoy().slice(0, 7), cat = catsGasto().find(c => c.presupuesto > 0).nombre, c = DATA.cuentas.find(x => x.nombre === 'BBVA Oro');
+    const mide = () => ({ pres: resumenMes(mk).enPres, sig: resumenMes(mesSig(mk, 1)).enPres, diez: resumenMes(mesSig(mk, 9)).enPres, saldo: saldo(c), vivir: flujo(sumarDias(hoy(), 40)).vivir, fijos: fijosEnPres(mk), corte: estadoCuenta(c, cicloTarjeta(c, hoy()).corte).total });
+    const base = { tipo: 'Gasto', cuenta: 'BBVA Oro', aCuenta: '', categoria: cat, persona: '', fecha: hoy() }, a = mide();
+    DATA.movs.push(Object.assign({}, base, { id: 'prep', monto: 900, desc: 'Gimnasio anual', fijo: 'rep:9', meses: null })); const b = mide();
+    const fila = filaMov(DATA.movs.find(m => m.id === 'prep')); DATA.movs.pop();
+    DATA.movs.push(Object.assign({}, base, { id: 'pseg', monto: 600, desc: 'Seguro', fijo: 'unico:x:f', meses: 6 })); const d = mide(); DATA.movs.pop();
+    return { a, b, d, fila };
+  });
+  const dif = (x, y, k) => Math.round((x[k] - y[k]) * 100) / 100;
+  ok(dif(s.b, s.a, 'pres') === 100 && dif(s.b, s.a, 'sig') === 100 && dif(s.b, s.a, 'diez') === 0, 'un pago de $900 por 9 meses cuenta $100 al mes en el presupuesto', s);
+  ok(dif(s.b, s.a, 'saldo') === -900 && dif(s.b, s.a, 'corte') === 900, 'la tarjeta sí cobra completo el pago repartido', s);
+  ok(/cuenta en 9 meses/.test(s.fila), 'el movimiento dice en cuántos meses cuenta', s.fila);
+  ok(dif(s.d, s.a, 'pres') === 0 && dif(s.d, s.a, 'sig') === 0 && dif(s.d, s.a, 'corte') === 100, 'una compra a meses marcada fuera no cuenta en el presupuesto, pero sí su mensualidad en la tarjeta', s);
+  ok(dif(s.d, s.a, 'fijos') === 0 && dif(s.d, s.a, 'vivir') === 0, 'los gastos fuera del presupuesto no inflan el pronóstico', s);
   ok(p.errores.length === 0, 'presupuesto sin errores', p.errores);
   await p.context().close();
 }

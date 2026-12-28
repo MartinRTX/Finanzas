@@ -192,7 +192,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '9.0';
+const VERSION_APP = '9.1';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -807,17 +807,19 @@ function gastoNeto(desde, hasta) {
 // El mismo día `n` meses después (si el mes es más corto, su último día)
 function mismoDiaMes(k, n) { const mk = mesSig(k.slice(0, 7), n); return conDia(mk, Math.min(+k.slice(8, 10), diasDelMes(mk))); }
 // Gastos y reembolsos como cuentan para el presupuesto: una compra a meses cuenta solo su mensualidad,
-// el mismo día de cada mes desde que compraste (la última lleva los centavos que sobren)
+// el mismo día de cada mes desde que compraste (la última lleva los centavos que sobren). Igual un gasto repartido,
+// como una anualidad: se paga completo (en la tarjeta entra todo) pero en el presupuesto cuenta por mes.
 function cargosPresupuesto(desde, hasta) {
   const out = [];
   DATA.movs.forEach(m => {
     if (m.tipo !== 'Gasto' && m.tipo !== 'Reembolso') return;
-    if (!esMSI(m)) { if (m.fecha >= desde && m.fecha <= hasta) out.push({ fecha: m.fecha, monto: m.tipo === 'Gasto' ? m.monto : -m.monto, categoria: m.categoria, msi: false, fuera: unicoFuera(m), desc: m.desc || m.categoria }); return; }
-    const men = mensualidad(m);
-    for (let k = 0; k < m.meses; k++) {
+    const n = repartido(m) || (esMSI(m) ? m.meses : 0);
+    if (!n) { if (m.fecha >= desde && m.fecha <= hasta) out.push({ fecha: m.fecha, monto: m.tipo === 'Gasto' ? m.monto : -m.monto, categoria: m.categoria, msi: false, fuera: unicoFuera(m), desc: m.desc || m.categoria }); return; }
+    const men = r2(m.monto / n);
+    for (let k = 0; k < n; k++) {
       const f = mismoDiaMes(m.fecha, k);
       if (f > hasta) break;
-      if (f >= desde) out.push({ fecha: f, monto: k === m.meses - 1 ? r2(m.monto - men * (m.meses - 1)) : men, categoria: m.categoria, msi: true, fuera: false, desc: m.desc || m.categoria });
+      if (f >= desde) out.push({ fecha: f, monto: k === n - 1 ? r2(m.monto - men * (n - 1)) : men, categoria: m.categoria, msi: true, fuera: unicoFuera(m), desc: m.desc || m.categoria });
     }
   });
   return out;
@@ -826,6 +828,17 @@ function cargosPresupuesto(desde, hasta) {
 function gastoPres(desde, hasta) { return r2(cargosPresupuesto(desde, hasta).reduce((s, x) => s + (x.fuera || fueraDePresupuesto(x.categoria) ? 0 : x.monto), 0)); }
 // Un pago único programado que marcaste como "no cuenta en el presupuesto" (automatico.js lo registra con fijo "unico:<id>:f")
 const unicoFuera = m => /^unico:.+:f$/.test(String(m.fijo || ''));
+// Gasto de un solo pago que cubre varios meses (fijo "rep:<meses>"): en cuántos meses cuenta en el presupuesto
+const repartido = m => { const x = m.tipo === 'Gasto' && /^rep:(\d{1,2})$/.exec(String(m.fijo || '')); return x && +x[1] > 1 ? +x[1] : 0; };
+// Pagos fijos del mes que ya están completos en lo que llevas del presupuesto (sin gastos únicos, repartidos ni a meses)
+function fijosEnPres(mk) {
+  return r2(DATA.movs.filter(m => m.tipo === 'Gasto' && m.fijo && m.fecha.slice(0, 7) === mk && !/^auto:/.test(m.fijo) && !unicoFuera(m) && !repartido(m) && !esMSI(m) && !fueraDePresupuesto(m.categoria))
+    .reduce((t, m) => t + m.monto, 0));
+}
+// Lo que cuenta este mes de compras a meses y gastos repartidos
+function mesesEnPres(mk) {
+  return r2(cargosPresupuesto(mk + '-01', mk + '-' + pad(diasDelMes(mk))).filter(x => x.msi && !x.fuera && !fueraDePresupuesto(x.categoria)).reduce((t, x) => t + x.monto, 0));
+}
 // Fijos que corresponden a un periodo (por su día; los que no tienen día van en la primera quincena)
 function fijosDelPeriodo(desde, hasta, tipo) {
   const mk = desde.slice(0, 7), q1 = desde.slice(8, 10) === '01';
@@ -1036,7 +1049,7 @@ function filaMov(m) {
     d2 = ACCION_PERSONA[m.tipo] + ', ' + m.cuenta; txt = (SALE_DINERO(m.tipo) ? '−' : '+') + money(m.monto); cls = SALE_DINERO(m.tipo) ? '' : ' in';
   } else {
     const cp = m.tipo === 'Gasto' ? partesDe(m.id) : [];
-    d2 = (m.tipo === 'Reembolso' ? 'Reembolso: ' : '') + m.categoria + ', ' + m.cuenta + (esMSI(m) ? ' · ' + m.meses + ' MSI' : '') +
+    d2 = (m.tipo === 'Reembolso' ? 'Reembolso: ' : '') + m.categoria + ', ' + m.cuenta + (esMSI(m) ? ' · ' + m.meses + ' MSI' : '') + (repartido(m) ? ' · cuenta en ' + repartido(m) + ' meses' : '') +
       (cp.length ? ' · compartido con ' + cp.map(x => x.persona).join(', ') : '');
     if (m.tipo === 'Gasto') txt = '−' + money(m.monto); else { cls = ' in'; txt = '+' + money(m.monto); }
   }
@@ -2157,9 +2170,9 @@ function borrarMetaForm() {
 /* ---- Proyección del mes: lo que llevas + tu ritmo diario por los días que faltan + los fijos que faltan ---- */
 function proyeccionMes(mk) {
   const r = resumenMes(mk), D = diasDelMes(mk), d = Math.max(1, Math.min(D, difDias(mk + '-01', hoy()) + 1));
-  const fijosReg = DATA.movs.filter(m => m.tipo === 'Gasto' && m.fijo && !/^auto:/.test(m.fijo) && m.fecha.slice(0, 7) === mk).reduce((t, m) => t + m.monto, 0);
+  const fijosReg = fijosEnPres(mk);
   // Las mensualidades de compras a meses cuentan en lo que llevas, pero no en tu ritmo diario
-  const msi = cargosPresupuesto(mk + '-01', mk + '-' + pad(D)).filter(x => x.msi && !x.fuera && !fueraDePresupuesto(x.categoria)).reduce((t, x) => t + x.monto, 0);
+  const msi = mesesEnPres(mk);
   const variable = Math.max(0, r.enPres - fijosReg - msi);
   const pend = fijosPendientes(mk).filter(f => f.tipo === 'Gasto').reduce((t, f) => t + f.monto, 0);
   // Los primeros 10 días tu ritmo se mezcla con lo normal en tus meses anteriores (mediana, sin fijos), para que un día raro no dispare la cuenta

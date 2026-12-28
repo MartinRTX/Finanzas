@@ -43,7 +43,8 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
   se sigue leyendo y pasa a `Pagos programados` cuando se edita desde la app.
 - Presupuesto (`cargosPresupuesto`, `gastoPres`, `presCat`, `resumenMes().enPres`): las compras a meses cuentan solo su mensualidad
   (el mismo día de cada mes) y las categorías sin presupuesto (Educación, Viajes…) son gastos únicos que van aparte (`r.fuera`).
-  `r.neto` y `netoCat` siguen siendo el gasto real completo.
+  `r.neto` y `netoCat` siguen siendo el gasto real completo. Un pago de contado que cubre varios meses lleva `fijo = "rep:<meses>"`
+  (la tarjeta lo cobra completo, el presupuesto lo cuenta por mes); una compra a meses con `unico:<id>:f` queda fuera del presupuesto.
 - Gastos compartidos (`app.js`, "Compartido con alguien"): tu parte es el Gasto y la de cada persona un `Presté` ligado
   con `fijo = "comp:<idGasto>|<categoría>"`. "Ya no me lo debe" (`regresarCompartido`) regresa esa parte al gasto con nota.
 - Config de `automatico.js`: `Rendimientos` ({ cuenta: [{ desde, tasa, tope, tasa2 }] }, se registran solos cada 7 días con
