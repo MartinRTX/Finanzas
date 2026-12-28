@@ -384,8 +384,8 @@ function vistaPatrimonio() {
   const a = s[0], z = s[s.length - 1], dn = r2(z.neto - a.neto), dd = r2(z.deuda - a.deuda), dias = Math.max(1, difDias(a.f, z.f));
   const ritmo = r2(-dd / dias * 30.4);
   let h = '<div class="grid2" style="margin-bottom:12px">' +
-    '<div class="stat"><div class="muted">Patrimonio neto</div><div class="amt sm num' + (z.neto < 0 ? ' red' : '') + '">' + money(z.neto, true) + '</div><div class="sub ' + (dn >= 0 ? 'green' : 'red') + '">' + (dn >= 0 ? '▲ ' : '▼ ') + money(Math.abs(dn), true) + ' desde ' + fechaCorta(a.f) + '</div></div>' +
-    '<div class="stat"><div class="muted">Deuda con bancos</div><div class="amt sm num red">' + money(z.deuda, true) + '</div><div class="sub ' + (dd <= 0 ? 'green' : 'red') + '">' + (dd <= 0 ? '▼ bajó ' : '▲ subió ') + money(Math.abs(dd), true) + '</div></div></div>';
+    '<div class="stat"><div class="muted">Patrimonio neto</div><div class="amt sm num">' + money(z.neto, true) + '</div><div class="sub ' + (dn >= 0 ? 'green' : 'red') + '">' + (dn >= 0 ? '▲ ' : '▼ ') + money(Math.abs(dn), true) + ' desde ' + fechaCorta(a.f) + '</div></div>' +
+    '<div class="stat"><div class="muted">Deuda con bancos</div><div class="amt sm num">' + money(z.deuda, true) + '</div><div class="sub ' + (dd <= 0 ? 'green' : 'red') + '">' + (dd <= 0 ? '▼ bajó ' : '▲ subió ') + money(Math.abs(dd), true) + '</div></div></div>';
   h += '<div class="card"><div class="t1">Tu patrimonio y tu deuda</div><div class="muted" style="margin:2px 0 8px">Desde ' + fechaCorta(a.f) + (s.length > 2 ? ', ' + (difDias(s[1].f, s[2] ? s[2].f : z.f) > 20 ? 'mes a mes' : 'semana a semana') : '') + '.</div>' +
     '<div class="leyenda"><span><i class="sw s1"></i>Patrimonio neto</span><span><i class="sw s2"></i>Deuda con bancos</span></div>' +
     graficaLineas(s.map(x => x.f), [{ v: s.map(x => x.neto), c: 's1' }, { v: s.map(x => x.deuda), c: 's2' }]) +
@@ -452,8 +452,8 @@ function vistaResumen() {
     (R.pres ? '<div class="meter" aria-hidden="true"><div class="' + (R.enPres > R.pres ? 'over' : '') + '" style="width:' + Math.min(100, R.enPres / R.pres * 100).toFixed(1) + '%"></div></div>' : '') + '</section>';
   h += '<div class="grid2" style="margin-bottom:12px">' +
     '<div class="stat"><div class="muted">Ingresos</div><div class="amt sm num">' + money(x.ingreso, true) + '</div></div>' +
-    '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num ' + (R.ahorro >= 0 ? 'green' : 'red') + '">' + money(R.ahorro, true) + '</div>' + (x.ingreso ? '<div class="sub">' + Math.round(R.ahorro / x.ingreso * 100) + '% de lo que entró</div>' : '') + '</div>' +
-    (R.deuda !== null ? '<div class="stat"><div class="muted">Tu deuda</div><div class="amt sm num ' + (R.deuda <= 0 ? 'green' : 'red') + '">' + (R.deuda <= 0 ? '▼ ' : '▲ ') + money(Math.abs(R.deuda), true) + '</div><div class="sub">' + (R.deuda <= 0 ? 'bajó' : 'subió') + ' en el mes</div></div>' : '') +
+    '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num ' + (R.ahorro >= 0 ? 'green' : '') + '">' + money(R.ahorro, true) + '</div>' + (x.ingreso ? '<div class="sub">' + Math.round(R.ahorro / x.ingreso * 100) + '% de lo que entró</div>' : '') + '</div>' +
+    (R.deuda !== null ? '<div class="stat"><div class="muted">Tu deuda</div><div class="amt sm num ' + (R.deuda <= 0 ? 'green' : '') + '">' + (R.deuda <= 0 ? '▼ ' : '▲ ') + money(Math.abs(R.deuda), true) + '</div><div class="sub">' + (R.deuda <= 0 ? 'bajó' : 'subió') + ' en el mes</div></div>' : '') +
     '<div class="stat"><div class="muted">Días registrados</div><div class="amt sm num">' + R.dias + '</div><div class="sub">de ' + (MES_RES === act ? +hoy().slice(8, 10) : diasDelMes(MES_RES)) + '</div></div></div>';
   if (R.cats.length) h += '<div class="card"><div class="t1">En qué se fue</div>' + R.cats.slice(0, 5).map(c => '<div class="qrow"><span>' + emo(ICONO[c]) + esc(c) + ' <span class="muted">' + Math.round(x.cat[c] / x.gasto * 100) + '%</span></span><b class="num">' + money(x.cat[c], true) + '</b></div>').join('') +
     '<button class="btn sm ghost" style="margin-top:8px" ' + al('click', 'verCategoriasDe', MES_RES) + '>Ver todas las categorías</button></div>';
@@ -534,7 +534,7 @@ function tarjetaProximos() {
 function abrirProximos() { FORM = { vista: 'proximos' }; abrirHoja(); pintarHoja(); enfocarTitulo(); }
 function hojaProximos() {
   const ev = eventosProximos(30), sale = ev.filter(e => e.cls === 'out' && e.monto).reduce((t, e) => t + e.monto, 0), entra = ev.filter(e => e.cls === 'in' && e.monto).reduce((t, e) => t + e.monto, 0);
-  return titulo('Próximos 30 días') + '<div class="grid2" style="margin-bottom:12px"><div class="stat"><div class="muted">Por pagar</div><div class="amt sm num red">' + money(sale, true) + '</div></div><div class="stat"><div class="muted">Por recibir</div><div class="amt sm num green">' + money(entra, true) + '</div></div></div>' +
+  return titulo('Próximos 30 días') + '<div class="grid2" style="margin-bottom:12px"><div class="stat"><div class="muted">Por pagar</div><div class="amt sm num">' + money(sale, true) + '</div></div><div class="stat"><div class="muted">Por recibir</div><div class="amt sm num green">' + money(entra, true) + '</div></div></div>' +
     (ev.length ? '<div class="list">' + ev.map(filaEvento).join('') + '</div>' : '<div class="list"><div class="empty">Nada en los próximos 30 días.</div></div>') +
     '<p class="hint">Incluye fechas límite de tus tarjetas (con el pago para no generar intereses), cortes, pagos fijos con día, lo que te prometieron pagar, ingresos extra que esperas y fechas de tus metas.</p><div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
 }

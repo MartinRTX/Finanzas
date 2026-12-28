@@ -41,6 +41,9 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
   (te pasaste / te queda poco desde 70 %), gráfica de 3 meses y lo registrado hoy. Lo demás va en Análisis → "Mi plan" (`vistaMiPlan`).
   `graficaFlujo(r, id)` recibe el resultado de `flujo()` y se lee con el dedo o las flechas. En Registrar: monto, categoría (cuadrícula),
   cuenta, descripción, fecha y opciones; ticket, dictado y repetir son los íconos de arriba.
+- Colores (v10.1): fondo negro (o gris claro), botones en blanco/negro y azul solo para ligas y la gráfica. El color lo ponen las categorías:
+  `COLOR` / `colorCat(n)` → `--k0…--k11` (por tema, en `index.html`); su orden está elegido para que los vecinos de `franjaGasto` se distingan
+  también con daltonismo. El rojo (`--debt`) solo para lo urgente: errores, eliminar, quedarte sin dinero. Pasarte del presupuesto no va en rojo.
 - Pruebas por partes: `SOLO=rediseno,planear npm test` corre solo esas; antes de fusionar se corren todas.
 - Datos de `plan.js` en la hoja Config (JSON, sin tocar el Apps Script): `Pagos programados` (planes por tarjeta:
   compras a meses de antes y promociones "paga después", por mes de fecha límite; `estadoCuenta` no cobra los meses que
