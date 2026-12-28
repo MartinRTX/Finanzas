@@ -100,7 +100,7 @@ async function humo(b, base) {
     console.log('• Pantallas y hojas (' + tema + ')');
     const p = await nuevaPagina(b, base, { tema });
     for (const [n, js] of [['Inicio', "irA('Inicio')"], ['Movimientos', "irA('Movimientos')"], ['Cuentas', "irA('Cuentas')"],
-      ...['Este mes', 'Categorías', 'Resumen', 'Patrimonio', 'Tendencias', 'Semana'].map(t => ['Análisis/' + t, "SUB_ANALISIS='" + t + "';irA('Análisis')"])]) {
+      ...['Este mes', 'Mi plan', 'Categorías', 'Resumen', 'Patrimonio', 'Tendencias', 'Semana'].map(t => ['Análisis/' + t, "SUB_ANALISIS='" + t + "';irA('Análisis')"])]) {
       await p.evaluate(js);
       const largo = await p.evaluate(() => document.querySelector('#view').innerText.length);
       ok(largo > 40, n + ' muestra contenido', largo);
@@ -221,7 +221,7 @@ async function botones(b, base) {
   ok(/script-src 'self';/.test(fs.readFileSync(path.join(RAIZ, 'index.html'), 'utf8')), 'CSP sin scripts en línea');
   // Recorre pantallas y hojas
   const malos = [];
-  for (const js of ["irA('Inicio')", "irA('Movimientos')", "irA('Cuentas')", ...['Este mes', 'Categorías', 'Resumen', 'Patrimonio', 'Tendencias', 'Semana'].map(t => "SUB_ANALISIS='" + t + "';irA('Análisis')")]) {
+  for (const js of ["irA('Inicio')", "irA('Movimientos')", "irA('Cuentas')", ...['Este mes', 'Mi plan', 'Categorías', 'Resumen', 'Patrimonio', 'Tendencias', 'Semana'].map(t => "SUB_ANALISIS='" + t + "';irA('Análisis')")]) {
     await p.evaluate(js); malos.push(...await revisarAcciones(p));
   }
   for (const js of ['abrirRegistro({})', "abrirRegistro({tipo:'Traspaso'})", 'abrirAjustes()', 'abrirAlcanza()', 'abrirProximos()', "abrirImportar('Revolut')", 'abrirMeta()', "abrirMeta(DATA.metas[0]&&DATA.metas[0].id)",
@@ -629,6 +629,62 @@ async function planear(b, base) {
   await p.context().close();
 }
 
+async function rediseno(b, base) {
+  console.log('• Inicio corto, categorías, gráfica, Registrar y pagos fijos');
+  const p = await nuevaPagina(b, base);
+  let r = await p.evaluate(() => {
+    const cs = catsGasto().filter(c => c.presupuesto > 0).slice(0, 5), mk = hoy().slice(0, 7);
+    DATA.movs = DATA.movs.filter(m => !m.meses && (m.fecha.slice(0, 7) !== mk || (m.tipo !== 'Gasto' && m.tipo !== 'Reembolso')));
+    [1.5, 1.2, 1.1, .9, .3].forEach((k, i) => DATA.movs.push({ id: 'rc' + i, fecha: hoy(), tipo: 'Gasto', monto: r2(cs[i].presupuesto * k), cuenta: 'Efectivo', aCuenta: '', categoria: cs[i].nombre, desc: i ? 'x' : '<img src=x onerror=1>', persona: '', fijo: '', meses: null }));
+    const e = estadoCategorias(resumenMes(mk)); irA('Inicio');
+    const card = () => document.querySelector('.cats').innerText, corto = card(); verCats(); const largo = card(); verCats();
+    return { e: [e.pasadas.map(x => x.c), e.poco.map(x => x.c), e.poco[0] && e.poco[0].resto], cs: cs.map(c => c.nombre), resto: r2(cs[3].presupuesto * .1), corto, largo, alto: document.documentElement.scrollHeight };
+  });
+  ok(r.e[0].length === 3 && r.e[1].length === 1 && r.e[1][0] === r.cs[3] && Math.abs(r.e[2] - r.resto) < 0.02, 'separa en cuáles te pasaste y en cuáles te queda poco', r.e);
+  ok(/Te pasaste en 3 categorías/.test(r.corto) && /Te queda poco en 1 categoría/.test(r.corto) && /Ver la que falta/.test(r.corto) && r.cs.slice(0, 4).every(c => r.largo.includes(c)) && !r.largo.includes(r.cs[4]), 'muestra las 2 peores y el resto con un botón', r);
+  // Gráfica: dedo, teclado y puntos dentro del dibujo
+  await p.locator('#fg-inicio').scrollIntoViewIfNeeded();
+  const caja = await p.locator('#fg-inicio').boundingBox(), antes = await p.innerText('#fgl-inicio');
+  await p.mouse.move(caja.x + caja.width * .5, caja.y + 60); await p.waitForTimeout(60);
+  const medio = await p.innerText('#fgl-inicio'), i1 = await p.getAttribute('#fg-inicio', 'aria-valuenow');
+  await p.focus('#fg-inicio'); await p.keyboard.press('ArrowRight');
+  const i2 = await p.getAttribute('#fg-inicio', 'aria-valuenow'), txt = await p.getAttribute('#fg-inicio', 'aria-valuetext');
+  ok(antes !== medio && /tendrías/.test(medio) && +i2 === +i1 + 1 && /\$/.test(txt), 'la gráfica dice cada día con el dedo y con el teclado', { i1, i2, medio });
+  r = await p.evaluate(() => {
+    const s = [], base = flujo(sumarDias(hoy(), 60));
+    for (let i = 0; i < 60; i++) s.push({ f: sumarDias(hoy(), i), s: 3000 - i * 100 });
+    const el = document.createElement('div'); el.innerHTML = graficaFlujo(Object.assign({}, base, { serie: s, bajo: { s: -2900, f: s[59].f } }), 'prueba');
+    return { nan: /NaN|undefined/.test(el.innerHTML), neg: !!el.querySelector('.linea.neg'), bajo: !!el.querySelector('.bajo.neg'), html: /NaN|undefined/.test(graficaFlujo(base, 'p2')) };
+  });
+  ok(!r.nan && !r.html && r.neg && r.bajo, 'si te quedas sin dinero, esa parte va en rojo', r);
+  // Registrar: monto y categoría primero, lo demás aparte; te dice cuánto te queda en la categoría
+  r = await p.evaluate(() => {
+    LS.del('fin_draft'); const c = catsGasto().filter(x => x.presupuesto > 0)[4]; abrirRegistro({});
+    const y = q => { const e = $('sheet').querySelector(q); return e ? e.getBoundingClientRect().top : -1; };
+    const orden = [y('#fMonto'), y('[aria-label="Categoría"]'), y('[aria-label="Cuenta"]'), y('#fDesc')], rep0 = !!$('sheet').querySelector('[aria-label="Repetir"]');
+    setForm('repetir', true); const rep1 = !!$('sheet').querySelector('.rep, .note.info');
+    setForm('categoria', c.nombre); const q0 = $('quedaCat').textContent;
+    $('fMonto').value = String(c.presupuesto); $('fMonto').dispatchEvent(new Event('input', { bubbles: true })); const q1 = $('quedaCat').textContent;
+    cerrarHojaReal(); LS.del('fin_draft');
+    return { orden, rep0, rep1, q0, q1 };
+  });
+  ok(r.orden.every((v, i) => v > 0 && (!i || v > r.orden[i - 1])) && !r.rep0 && r.rep1, 'orden: monto, categoría, cuenta, descripción; repetir queda aparte', r);
+  ok(/Te quedan/.test(r.q0) && /Con esto te pasas/.test(r.q1), 'al escribir el monto dice cómo queda la categoría', r);
+  // Editar un gasto no lo cuenta dos veces
+  r = await p.evaluate(() => { editarMov('rc4'); const t = $('quedaCat').textContent, c = DATA.categorias.find(x => x.nombre === FORM.categoria); cerrarHojaReal(); return { t, espera: money(c.presupuesto * .7, true) }; });
+  ok(r.t.includes(r.espera), 'al editar no cuenta el gasto dos veces', r);
+  // Pagos fijos: una fila, tocar edita y desde ahí se registra
+  await p.waitForTimeout(300);
+  r = await p.evaluate(() => {
+    MES = hoy().slice(0, 7); SUB_ANALISIS = 'Este mes'; irA('Análisis'); const f = DATA.fijos.filter(fijoVigente), n = document.querySelectorAll('.fj').length;
+    document.querySelector('.fj .mv').click(); const edita = FORM && FORM.vista === 'fijo', reg = /Registrar el de este mes/.test($('sheet').innerText); usarFijo(f[0].id); const v = FORM.vista; cerrarHojaReal();
+    return { n, total: f.length, edita, reg, v };
+  });
+  ok(r.n === r.total && r.n > 0 && r.edita && r.reg && r.v === 'mov', 'cada pago fijo es una fila que se edita o se registra', r);
+  ok(p.errores.length === 0, 'rediseño sin errores', p.errores);
+  await p.context().close();
+}
+
 async function importar(b, base) {
   console.log('• Importar estado de cuenta (CSV de Revolut)');
   const p = await nuevaPagina(b, base);
@@ -653,7 +709,7 @@ async function importar(b, base) {
   const s = await servidor(), base = 'http://127.0.0.1:' + s.address().port;
   const b = await chromium.launch();
   try {
-    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, importar]) await prueba(b, base);
+    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, rediseno, importar].filter(f => !process.env.SOLO || process.env.SOLO.split(',').includes(f.name))) await prueba(b, base);
   } catch (e) { ok(false, 'la prueba se cayó', e.message); }
   await b.close(); s.close();
   console.log('\n' + pasaron + ' revisiones pasaron, ' + fallas.length + ' fallaron.');

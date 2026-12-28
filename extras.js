@@ -35,7 +35,7 @@ function htmlFunciones() {
       (LECTOR_ACTIVO ? '' : '<button class="btn sm" ' + al('click', 'nativo', 'Finanzas', 'abrirPermisoLector') + '>Dar permiso</button>') + '</div>' : '');
 }
 
-/* ===================== Acciones rápidas de Inicio ===================== */
+/* ===================== Herramientas (Análisis → Mi plan) ===================== */
 function accionesRapidas() {
   const a = [];
   if (fx('ticket')) a.push(['📷', 'Ticket', al('click', 'abrirHojaTicket')]);
@@ -499,7 +499,7 @@ function eventosProximos(dias) {
   const add = (fecha, ic, t, monto, cls, accion) => { if (fecha && fecha >= hoy() && fecha <= lim) ev.push({ fecha, ic, t, monto, cls, accion }); };
   activas().filter(esDeuda).forEach(c => {
     const ps = c.tipo === 'Crédito' ? pagoSinIntereses(c) : null;
-    if (ps && ps.falta > 0.5) add(ps.limite, '💳', c.nombre + ': fecha límite' + (c.domiciliado ? ' (domiciliado)' : ''), ps.falta, 'out', al('click', 'pagarEstado', c.nombre));
+    if (ps && ps.falta > 0.5) add(ps.limite, '💳', 'Pagar ' + c.nombre + (c.domiciliado ? ' (se cobra solo)' : ''), ps.falta, 'out', al('click', 'pagarEstado', c.nombre));
     else if (!ps && c.diaPago && saldo(c) < -0.5 && c.tipo === 'Crédito') add(proximaFecha(c.diaPago), '💳', c.nombre + ': fecha límite', null, 'out', al('click', 'abrirDetalle', c.nombre));
     const ci = c.tipo === 'Crédito' ? cicloTarjeta(c, hoy()) : null;
     if (ci) add(ci.corte, '✂️', 'Corta ' + c.nombre, null, 'tr', al('click', 'abrirDetalle', c.nombre));
@@ -520,14 +520,16 @@ function eventosProximos(dias) {
 }
 function filaEvento(e) {
   const d = difDias(hoy(), e.fecha);
-  return '<button class="mv" ' + e.accion + '><span class="ic" aria-hidden="true">' + e.ic + '</span><span class="tx"><div class="d1">' + esc(e.t) + '</div><div class="d2">' + (d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : fechaLarga(e.fecha)) + '</div></span>' +
+  return '<button class="mv" ' + e.accion + '><span class="ic" aria-hidden="true">' + e.ic + '</span><span class="tx"><div class="d1">' + esc(e.t) + '</div><div class="d2">' + (d === 0 ? '<b class="amber">Hoy</b>' : d === 1 ? '<b class="amber">Mañana</b>' : fechaLarga(e.fecha) + (d <= 14 ? ', en ' + d + ' días' : '')) + '</div></span>' +
     (e.monto ? '<span class="m num ' + (e.cls === 'in' ? 'in' : '') + '">' + (e.cls === 'in' ? '+' : '') + money(e.monto, true) + '</span>' : '') + '</button>';
 }
+// En Inicio: los dos pagos que siguen (en 30 días), con lo que falta para cada uno
 function tarjetaProximos() {
   if (!fx('proximos')) return '';
-  const ev = eventosProximos(10);
+  const ev = eventosProximos(30).filter(e => e.cls === 'out' && e.monto);
   if (!ev.length) return '';
-  return '<h2>Próximos pagos<button class="more" ' + al('click', 'abrirProximos') + '>Ver 30 días</button></h2><div class="list" style="margin-bottom:12px">' + ev.slice(0, 4).map(filaEvento).join('') + '</div>';
+  const uno = ev.length === 1;
+  return '<h2>' + (uno ? 'Tu próximo pago' : 'Tus próximos pagos') + '<button class="more" ' + al('click', 'abrirProximos') + '>Ver 30 días</button></h2><div class="list" style="margin-bottom:12px">' + ev.slice(0, 2).map(filaEvento).join('') + '</div>';
 }
 function abrirProximos() { FORM = { vista: 'proximos' }; abrirHoja(); pintarHoja(); enfocarTitulo(); }
 function hojaProximos() {

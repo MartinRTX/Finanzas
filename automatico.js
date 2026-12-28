@@ -164,10 +164,9 @@ function unicosPendientes() {
 function htmlPagosUnicos() {
   const l = pagosUnicos(), hoyK = hoy(), pend = l.filter(p => !movDeUnico(p)), hechos = l.filter(p => movDeUnico(p) && difDias(p.fecha, hoyK) <= 60);
   let h = '<h2>Pagos únicos programados<button class="more" ' + al('click', 'abrirPagoUnico') + '>Agregar</button></h2>';
-  h += pend.length ? '<div class="list">' + pend.map(p => '<div class="acc"><div class="tx"><div class="row between"><span class="t1">📆 ' + esc(p.desc || 'Pago') + '</span><span class="amt sm num">' + money(p.monto) + '</span></div>' +
-      '<div class="muted">' + esc(fechaLarga(p.fecha)) + ', ' + esc(p.tipo === 'Traspaso' ? p.cuenta + ' → ' + p.aCuenta : p.categoria + ', ' + p.cuenta) + (p.fuera && p.tipo === 'Gasto' ? ' · no cuenta en el presupuesto' : '') +
-      (p.apagarFijo && DATA.fijos.some(f => f.id === p.apagarFijo) ? ' · pausa ' + esc(DATA.fijos.find(f => f.id === p.apagarFijo).nombre) : '') + '</div>' +
-      '<div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirPagoUnico', p.id) + '>Editar</button></div></div></div>').join('') + '</div>'
+  h += pend.length ? '<div class="list">' + pend.map(p => '<button class="mv" ' + al('click', 'abrirPagoUnico', p.id) + '><span class="ic" aria-hidden="true">📆</span><span class="tx"><div class="d1">' + esc(p.desc || 'Pago') + '</div>' +
+      '<div class="d2">' + esc(fechaLarga(p.fecha)) + ', ' + esc(p.tipo === 'Traspaso' ? p.cuenta + ' → ' + p.aCuenta : p.cuenta) + (p.fuera && p.tipo === 'Gasto' ? '; no cuenta en el presupuesto' : '') +
+      (p.apagarFijo && DATA.fijos.some(f => f.id === p.apagarFijo) ? '; pausa ' + esc(DATA.fijos.find(f => f.id === p.apagarFijo).nombre) : '') + '</div></span><span class="m num">' + money(p.monto, p.monto % 1 === 0) + '</span></button>').join('') + '</div>'
     : '<div class="list"><div class="empty">Programa pagos de una sola vez (un seguro de contado, una inscripción, una fecha que te cambió el banco) y se registran solos en su día.</div></div>';
   if (hechos.length) h += '<details class="arch"><summary>Ya se registraron (' + hechos.length + ')</summary><div class="list">' + hechos.map(p => '<div class="acc"><div class="tx"><span class="t1">' + esc(p.desc || 'Pago') + '</span> <span class="muted">' + money(p.monto) + ', ' + esc(fechaCorta(p.fecha)) + ' ✓</span></div></div>').join('') + '</div></details>';
   return h;

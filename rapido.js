@@ -212,9 +212,11 @@ function barraRapida() {
     '<div id="rapidoPrev" class="rapido-prev" aria-live="polite">' + htmlPreview(e) + '</div>' + htmlFavoritos();
 }
 const ICON_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const ICON_REP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/></svg>';
 const ICON_ENVIAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 function htmlPreview(l) {
-  if (!l || !l.length) return '<span class="muted">Ej. "650 gasolina", "120 tacos débito ayer", "230 oxxo y 85 café", "le presté 500 a Aaron"</span>';
+  if (!l || !l.length) return '';
   const todas = l.every(e => e.ok);
   return l.map((e, i) => '<button class="prev ' + (e.ok ? 'ok' : '') + '" ' + al('click', 'editarRapido', i) + '>' + esc(resumenLinea(e)) + '<span class="muted"> · ' +
     (l.length > 1 ? (e.ok ? 'toca para cambiar' : 'toca para completar') : e.ok ? 'Enter para guardar, toca para cambiar' : 'toca para completar') + '</span></button>').join('') +
@@ -244,13 +246,15 @@ function enviarRapido() {
 /* ===================== Favoritos: tus gastos frecuentes en un toque ===================== */
 function favoritos() {
   const desde = sumarDias(hoy(), -120), g = {};
-  DATA.movs.filter(m => m.tipo === 'Gasto' && m.fecha >= desde && (m.desc || '').trim() && !m.fijo).forEach(m => {
+  DATA.movs.filter(m => m.tipo === 'Gasto' && m.fecha >= desde && (m.desc || '').trim() && !m.fijo && !esMSI(m) && !fueraDePresupuesto(m.categoria)).forEach(m => {
     const k = normalizarDesc(m.desc) + '|' + m.categoria;
-    const x = g[k] || (g[k] = { desc: m.desc.trim(), cat: m.categoria, cuentas: {}, montos: {}, n: 0 });
-    x.n++; x.cuentas[m.cuenta] = (x.cuentas[m.cuenta] || 0) + 1; x.montos[m.monto] = (x.montos[m.monto] || 0) + 1;
+    const x = g[k] || (g[k] = { desc: m.desc.trim(), cat: m.categoria, cuentas: {}, montos: {}, n: 0, ult: '' });
+    x.n++; if (m.fecha >= x.ult) x.ult = m.fecha; x.cuentas[m.cuenta] = (x.cuentas[m.cuenta] || 0) + 1; x.montos[m.monto] = (x.montos[m.monto] || 0) + 1;
   });
   const top = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
-  return Object.values(g).filter(x => x.n >= 2).map(x => {
+  // Frecuente de verdad: lo repites, lo usaste en los últimos dos meses y su nombre cabe en un botón
+  const reciente = sumarDias(hoy(), -60);
+  return Object.values(g).filter(x => x.n >= 2 && x.ult >= reciente && x.desc.length <= 28).map(x => {
     const mt = top(x.montos), cuenta = top(x.cuentas);
     return { desc: x.desc, cat: x.cat, cuenta: activas().some(c => c.nombre === cuenta) ? cuenta : cuentaPorDefecto('Gasto'), monto: x.montos[mt] >= Math.max(2, x.n * .6) ? +mt : null, n: x.n };
   }).sort((a, b) => b.n - a.n).slice(0, 8);
