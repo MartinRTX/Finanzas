@@ -383,6 +383,14 @@ async function presupuesto(b, base) {
     DATA.movs.push(Object.assign({}, base, { id: 'pseg', monto: 600, desc: 'Seguro', fijo: 'unico:x:f', meses: 6 })); const d = mide(); DATA.movs.pop();
     return { a, b, d, fila };
   });
+  const v = await p.evaluate(() => {
+    const mk = hoy().slice(0, 7), sig = mesSig(mk, 1), cat = catsGasto().find(c => c.presupuesto > 0).nombre;
+    const otroMes = () => r2(flujo(sig + '-' + diasDelMes(sig)).vivir - flujo(mk + '-' + diasDelMes(mk)).vivir), a = otroMes();
+    DATA.movs.push({ id: 'pviv', fecha: hoy(), tipo: 'Gasto', monto: 1200, cuenta: 'BBVA Oro', aCuenta: '', categoria: cat, desc: 'A meses', persona: '', fijo: '', meses: 12 });
+    const b = otroMes(); DATA.movs.pop();
+    return [a, b];
+  });
+  ok(Math.abs(v[0] - v[1] - 100) < 0.03, 'el pronóstico no cuenta dos veces las mensualidades (tarjeta y gasto del mes)', v);
   const dif = (x, y, k) => Math.round((x[k] - y[k]) * 100) / 100;
   ok(dif(s.b, s.a, 'pres') === 100 && dif(s.b, s.a, 'sig') === 100 && dif(s.b, s.a, 'diez') === 0, 'un pago de $900 por 9 meses cuenta $100 al mes en el presupuesto', s);
   ok(dif(s.b, s.a, 'saldo') === -900 && dif(s.b, s.a, 'corte') === 900, 'la tarjeta sí cobra completo el pago repartido', s);
