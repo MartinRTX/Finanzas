@@ -140,8 +140,7 @@ function borrarPlanPago() {
 function planDeMov(id) { return id ? planesPago().find(p => p.mov === id) : null; }
 function htmlPagaDespues(c, monto) {
   const F = FORM;
-  let h = '<button class="switch" role="switch" aria-checked="' + !!F.despues + '" ' + al('click', 'alternarPagaDespues') + '><span><b>Promoción: empiezo a pagar después</b><br><span class="muted">Como "compra hoy y paga en marzo a 3 meses". No entra a tus próximos estados de cuenta hasta el mes que elijas.</span></span><span class="knob" aria-hidden="true"></span></button>';
-  if (!F.despues) return h;
+  let h = '<p class="hint">Como "compra hoy y paga en marzo a 3 meses". No entra a tus próximos estados de cuenta hasta el mes que elijas.</p>';
   h += '<div class="fl">El primer pago, en</div><div class="pick" role="group" aria-label="Primer pago">' + [1, 2, 3, 4, 5, 6].map(k => { const m = mesSig(hoy().slice(0, 7), k); return '<button class="' + (F.despuesDesde === m ? 'on' : '') + '" aria-pressed="' + (F.despuesDesde === m) + '" ' + al('click', 'setForm', 'despuesDesde', m) + '>' + MESES[+m.slice(5, 7) - 1].slice(0, 3) + (m.slice(0, 4) !== hoy().slice(0, 4) ? ' ' + m.slice(2, 4) : '') + '</button>'; }).join('') + '</div>';
   h += '<div class="fl">¿En cuántos pagos?</div><div class="pick" role="group" aria-label="Pagos">' + [1, 3, 6, 12].map(n => '<button class="' + (F.despuesN === n ? 'on' : '') + '" aria-pressed="' + (F.despuesN === n) + '" ' + al('click', 'setForm', 'despuesN', n) + '>' + n + '</button>').join('') + '</div>';
   if (monto > 0 && F.despuesDesde && F.despuesN) h += '<div class="finan" role="note"><span class="finan-ic" aria-hidden="true">🗓️</span><div>' + (F.despuesN === 1 ? 'Lo pagas completo' : 'Pagarás <b>' + money(monto / F.despuesN) + ' al mes</b>') + ' con la fecha límite de ' + nombreMes(F.despuesDesde) + (F.despuesN > 1 ? ' a ' + nombreMes(mesSig(F.despuesDesde, F.despuesN - 1)) : '') + '. Tu deuda sube completa desde hoy.</div></div>';
@@ -463,7 +462,7 @@ function fechaFlujo(k) {
   return DIA_RE.test(k) && k > hoy() ? k : fechaFlujo('sig');
 }
 function abrirFlujo() {
-  const k = LS.get('fin_flujo', 'sig');
+  const k = LS.get('fin_flujo', '3m');
   FORM = { vista: 'flujo', k, hasta: fechaFlujo(k), promesas: LS.get('fin_flujo_promesas', true), ver: false };
   abrirHoja(); pintarHoja(); enfocarTitulo();
 }
@@ -475,10 +474,9 @@ function hojaFlujo() {
   let h = titulo('¿Cómo voy a quedar?');
   h += '<div class="chips" role="group" aria-label="Hasta cuándo">' + FLUJO_OPC.map(o => '<button class="chip' + (F.k === o[0] ? ' on' : '') + '" aria-pressed="' + (F.k === o[0]) + '" ' + al('click', 'elegirFlujo', o[0]) + '>' + o[1] + '</button>').join('') + '</div>';
   h += '<div class="row" style="gap:8px;align-items:center;margin:6px 0 12px"><label for="fFlujo" class="muted">Hasta el</label><input id="fFlujo" type="date" class="inp" style="width:auto" min="' + sumarDias(hoy(), 1) + '" value="' + F.hasta + '" ' + al('change', 'flujoFecha') + '></div>';
-  h += '<div class="card flat"><div class="muted">El ' + fechaLarga(F.hasta) + ' tendrías</div><div class="amt num' + (r.final < 0 ? ' red' : '') + '" style="font-size:34px">' + money(r.final) + '</div>' +
-    '<div class="muted">Lo más bajo: <b class="' + (r.bajo.s < 0 ? 'red' : '') + '">' + money(r.bajo.s) + '</b> el ' + fechaLarga(r.bajo.f) + (r.bajo.s < 0 ? '. Ese día no te alcanzaría.' : '.') + '</div>' +
-    (sinProm ? '<div class="muted">Si no te pagan lo prometido: ' + money(sinProm.final) + ' (lo más bajo ' + money(sinProm.bajo.s) + ').</div>' : '') + '</div>';
-  h += graficaFlujo(r.serie, r.bajo);
+  h += graficaFlujo(r, 'hoja');
+  if (r.bajo.s < 0) h += '<div class="note red">El ' + fechaLarga(r.bajo.f) + ' no te alcanzaría: te faltarían ' + money(-r.bajo.s) + '.</div>';
+  if (sinProm) h += '<p class="hint" style="margin:-2px 2px 12px">Si no te pagan lo prometido tendrías ' + money(sinProm.final, true) + ' (lo más bajo, ' + money(sinProm.bajo.s, true) + ').</p>';
   const fila = (t, v, cls) => '<div class="qrow"><span>' + t + '</span><b class="num ' + (cls || '') + '">' + (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v)) + '</b></div>';
   h += '<div class="card" style="padding:4px 16px">' + fila('Tienes hoy', r.inicio) + fila('Quincenas e ingresos fijos', r.ingresos, 'green') + (r.extra ? fila('Ingresos extra', r.extra, 'green') : '') +
     (r.promesas ? fila('Lo que te prometieron pagar', r.promesas, 'green') : '') + fila('Pagos de tarjetas', r.tarjetas, 'red') + fila('Pagos fijos y préstamos', r.fijos, 'red') +
@@ -493,17 +491,78 @@ function hojaFlujo() {
   h += '<div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
   return h;
 }
-function graficaFlujo(serie, bajo) {
-  if (serie.length < 2) return '';
-  const W = 340, H = 130, pad = 8, vals = serie.map(x => x.s), max = Math.max(0, ...vals), min = Math.min(0, ...vals), rango = (max - min) || 1;
-  const x = i => pad + (W - 2 * pad) * i / (serie.length - 1), y = v => pad + (H - 2 * pad) * (max - v) / rango;
-  const pts = serie.map((p, i) => x(i).toFixed(1) + ',' + y(p.s).toFixed(1)).join(' '), ib = serie.findIndex(p => p.f === bajo.f);
-  return '<div class="card" style="padding:10px 8px"><svg viewBox="0 0 ' + W + ' ' + H + '" class="flujo-g" role="img" aria-label="Tu saldo día por día; lo más bajo ' + money(bajo.s, true) + ' el ' + fechaCorta(bajo.f) + '">' +
-    '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" class="cero"/>' +
-    '<polyline points="' + pts + '" class="linea"/>' +
-    (ib >= 0 ? '<circle cx="' + x(ib).toFixed(1) + '" cy="' + y(bajo.s).toFixed(1) + '" r="4" class="' + (bajo.s < 0 ? 'bajo neg' : 'bajo') + '"/>' : '') + '</svg>' +
-    '<div class="legend"><span>Hoy</span><span>' + fechaCorta(serie[serie.length - 1].f) + '</span></div></div>';
+/* Gráfica de tu dinero día por día: línea con área, meses abajo, el día más bajo y los pagos de tarjeta marcados.
+ * Al pasar el dedo (o con las flechas del teclado) lo de arriba dice cuánto tendrías ese día y qué se paga. */
+const GRAF_FLUJO = {};
+function escalaBonita(min, max) {
+  const base = (max - min) / 3 || 1, p = Math.pow(10, Math.floor(Math.log10(base))), paso = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= base);
+  const out = []; for (let v = Math.floor(min / paso) * paso; v < max + paso * 0.999; v += paso) out.push(r2(v));
+  return out;
 }
+const miles = v => Math.abs(v) >= 1000 ? (v < 0 ? '−' : '') + String(r2(Math.abs(v) / 1000)) + ' mil' : (v < 0 ? '−' : '') + Math.abs(v);
+function graficaFlujo(r, id) {
+  const serie = r.serie, bajo = r.bajo, n = serie.length;
+  if (n < 2) return '';
+  const W = 344, H = id === 'inicio' ? 172 : 212, pl = serie.some(p => p.s < 0) ? 48 : 40, pr = 8, pt = 10, pb = 40, vals = serie.map(x => x.s);
+  const marcas = escalaBonita(Math.min(0, ...vals), Math.max(1, ...vals)), max = marcas[marcas.length - 1], min = marcas[0];
+  const x = i => r2(pl + (W - pl - pr) * i / (n - 1)), y = v => r2(pt + (H - pt - pb) * (max - v) / (max - min));
+  const linea = serie.map((p, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(p.s)).join(''), area = linea + 'L' + x(n - 1) + ' ' + y(0) + 'L' + x(0) + ' ' + y(0) + 'Z';
+  // Los pagos de tarjeta del mismo día son un solo punto
+  const idx = {}; serie.forEach((p, i) => { idx[p.f] = i; });
+  const pagos = [...new Set(r.ev.filter(e => e.grupo === 'tarjeta').map(e => idx[e.fecha]))].filter(i => i != null);
+  const ib = Math.max(0, idx[bajo.f] || 0), hayBajo = n > 2 && ib > 0;
+  GRAF_FLUJO[id] = { serie, ev: r.ev, x, y, n, W, pl, pr, i: n - 1 };
+  let s = '<svg class="fg" id="fg-' + id + '" viewBox="0 0 ' + W + ' ' + H + '" tabindex="0" role="slider" aria-label="Tu dinero día por día; usa las flechas para cambiar de día" aria-valuemin="0" aria-valuemax="' + (n - 1) + '" aria-valuenow="' + (n - 1) + '" aria-valuetext="' + esc(textoDiaFlujo(id, n - 1)) + '" data-g="' + id + '" ' + al('keydown', 'teclaFlujo', id) + '>' +
+    '<defs><clipPath id="fgp-' + id + '"><rect x="0" y="0" width="' + W + '" height="' + y(0) + '"/></clipPath><clipPath id="fgn-' + id + '"><rect x="0" y="' + y(0) + '" width="' + W + '" height="' + H + '"/></clipPath></defs>';
+  marcas.forEach(v => { s += '<line class="' + (v === 0 ? 'cero' : 'rej') + '" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (pl - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + miles(v) + '</text>'; });
+  // Eje de abajo: "Hoy" y el primer día de cada mes (o cada quincena si son pocos días)
+  let ultX = pl + 6;
+  s += '<text x="' + pl + '" y="' + (H - 6) + '">Hoy</text>';
+  serie.forEach((p, i) => {
+    const d = p.f.slice(8);
+    if (!i || !(d === '01' || (n <= 70 && d === '15')) || x(i) - ultX < 34) return;
+    ultX = x(i);
+    s += '<line class="rej" x1="' + x(i) + '" x2="' + x(i) + '" y1="' + (H - pb + 14) + '" y2="' + (H - pb + 18) + '"/><text x="' + Math.min(x(i), W - 14) + '" y="' + (H - 6) + '" text-anchor="middle">' + (n <= 70 ? +d + ' ' : '') + MESES[+p.f.slice(5, 7) - 1].slice(0, 3) + '</text>';
+  });
+  s += '<path class="area" d="' + area + '" clip-path="url(#fgp-' + id + ')"/><path class="linea" d="' + linea + '" clip-path="url(#fgp-' + id + ')"/>';
+  if (min < 0) s += '<path class="area neg" d="' + area + '" clip-path="url(#fgn-' + id + ')"/><path class="linea neg" d="' + linea + '" clip-path="url(#fgn-' + id + ')"/>';
+  pagos.forEach(i => { if (!(hayBajo && i === ib)) s += '<circle class="pago" cx="' + x(i) + '" cy="' + y(serie[i].s) + '" r="4"/>'; });
+  if (hayBajo) {
+    const ancla = x(ib) > W - 70 ? 'end' : x(ib) < pl + 50 ? 'start' : 'middle';
+    s += '<circle class="bajo' + (bajo.s < 0 ? ' neg' : '') + '" cx="' + x(ib) + '" cy="' + y(bajo.s) + '" r="5.5"/><text class="bajo-t" x="' + (ancla === 'middle' ? x(ib) : ancla === 'end' ? Math.min(W - pr, x(ib) + 8) : x(ib) - 6) + '" y="' + Math.min(H - pb + 13, y(bajo.s) + 19) + '" text-anchor="' + ancla + '">' + money(bajo.s, true) + '</text>';
+  }
+  s += '<g class="cur" hidden><line x1="0" x2="0" y1="' + pt + '" y2="' + (H - pb) + '"/><circle r="5"/></g></svg>';
+  return '<div class="card fg-c"><div class="fg-lee" id="fgl-' + id + '">' + htmlDiaFlujo(id, n - 1) + '</div>' + s +
+    '<div class="fg-ley">' + (hayBajo ? '<span><i class="b' + (bajo.s < 0 ? ' neg' : '') + '"></i>Tu día más bajo: ' + fechaCorta(bajo.f) + '</span>' : '<span>De aquí en adelante no bajas de lo que tienes hoy</span>') + (pagos.length ? '<span><i class="p"></i>Pago de tarjeta</span>' : '') + '</div></div>';
+}
+function eventosDia(id, i) { const g = GRAF_FLUJO[id]; return g.ev.filter(e => e.fecha === g.serie[i].f); }
+function textoDiaFlujo(id, i) { const p = GRAF_FLUJO[id].serie[i]; return fechaLarga(p.f) + ': ' + money(p.s, true) + eventosDia(id, i).map(e => ', ' + e.t + ' ' + money(e.monto, true)).join(''); }
+function htmlDiaFlujo(id, i) {
+  const g = GRAF_FLUJO[id], p = g.serie[i], ev = eventosDia(id, i);
+  return '<div class="muted">' + (i === 0 ? 'Al terminar hoy tendrías' : 'El ' + fechaCorta(p.f) + ' tendrías') + '</div><div class="amt num' + (p.s < 0 ? ' red' : '') + '">' + money(p.s, true) + '</div>' +
+    '<div class="muted fg-ev">' + (ev.length ? ev.slice(0, 2).map(e => esc(e.t) + ' <span class="num">' + (e.monto > 0 ? '+' : '−') + money(Math.abs(e.monto), true) + '</span>').join('; ') + (ev.length > 2 ? ' y ' + (ev.length - 2) + ' más' : '') : i === g.n - 1 ? 'Pasa el dedo por la gráfica y ve día por día.' : 'Sin pagos ni ingresos ese día.') + '</div>';
+}
+function verDiaFlujo(id, i) {
+  const g = GRAF_FLUJO[id], svg = $('fg-' + id); if (!g || !svg) return;
+  i = Math.max(0, Math.min(g.n - 1, i));
+  if (i === g.i && !svg.querySelector('.cur').hasAttribute('hidden')) return;
+  g.i = i;
+  const c = svg.querySelector('.cur'); c.removeAttribute('hidden');
+  c.setAttribute('transform', 'translate(' + g.x(i) + ' 0)'); c.querySelector('circle').setAttribute('cy', g.y(g.serie[i].s));
+  svg.setAttribute('aria-valuenow', i); svg.setAttribute('aria-valuetext', textoDiaFlujo(id, i));
+  $('fgl-' + id).innerHTML = htmlDiaFlujo(id, i);
+}
+function teclaFlujo(id) {
+  const g = GRAF_FLUJO[id], d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 7, PageDown: -7, Home: -9999, End: 9999 }[EVENTO.key];
+  if (!g || !d) return;
+  EVENTO.preventDefault(); verDiaFlujo(id, g.i + d);
+}
+['pointerdown', 'pointermove'].forEach(t => document.addEventListener(t, ev => {
+  const svg = ev.target && ev.target.closest && ev.target.closest('.fg'), g = svg && GRAF_FLUJO[svg.dataset.g];
+  if (!g) return;
+  const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * g.W;
+  verDiaFlujo(svg.dataset.g, Math.round((px - g.pl) / (g.W - g.pl - g.pr) * (g.n - 1)));
+}));
 function abrirIngresoEsperado() { FORM = { vista: 'ingresoEsperado', d: '', m: '', f: sumarDias(hoy(), 7), err: '', volver: FORM && FORM.vista === 'flujo' }; abrirHoja(); pintarHoja(); enfocarTitulo(); }
 function hojaIngresoEsperado() {
   const F = FORM;
@@ -528,10 +587,10 @@ function borrarIngresoEsperado(id) {
   toast('Quitado', { txt: 'Deshacer', fn: () => { guardarConfigJSON('Ingresos esperados', antes); pintarHoja(); } });
 }
 // Tarjeta de Inicio: cómo terminas el otro mes y tu día más apretado
+// En Inicio: los próximos 3 meses, con el día más bajo marcado
 function tarjetaFlujo() {
   if (!fx('flujo') || !DATA.cuentas.length) return '';
   let r;
-  try { r = flujo(fechaFlujo('sig'), { promesas: LS.get('fin_flujo_promesas', true) }); } catch (e) { return ''; }
-  return '<button class="card row between" ' + al('click', 'abrirFlujo') + '><span><span class="t1">📆 ¿Cómo voy a quedar?</span><br><span class="muted">El ' + fechaCorta(fechaFlujo('sig')) + ' tendrías <b class="' + (r.final < 0 ? 'red' : 'green') + '">' + money(r.final, true) + '</b>' +
-    (r.bajo.s < r.final - 1 ? '; lo más bajo, ' + money(r.bajo.s, true) + ' el ' + fechaCorta(r.bajo.f) : '') + '.</span></span><span class="chev" aria-hidden="true">›</span></button>';
+  try { r = flujo(fechaFlujo('3m'), { promesas: LS.get('fin_flujo_promesas', true) }); } catch (e) { console.error(e); return ''; }
+  return '<h2>¿Cómo voy a quedar?<button class="more" ' + al('click', 'abrirFlujo') + '>Ver detalle</button></h2>' + graficaFlujo(r, 'inicio');
 }

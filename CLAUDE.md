@@ -37,6 +37,11 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
   `al('click', 'nombreFuncion', arg1, …)` (también `input`, `change`, `keydown`, `focus`, `mousedown`); la función debe ser
   una `function` global, recibe los argumentos (JSON) con `this` = el elemento y `EVENTO` = el evento. `tema.js` va aparte
   por la misma razón. La prueba "Botones" revisa que cada acción exista.
+- Inicio (v10) es corto a propósito: lo que puedes gastar, lo que tienes, barra rápida, avisos urgentes, 2 próximos pagos, `tarjetaCategorias`
+  (te pasaste / te queda poco desde 70 %), gráfica de 3 meses y lo registrado hoy. Lo demás va en Análisis → "Mi plan" (`vistaMiPlan`).
+  `graficaFlujo(r, id)` recibe el resultado de `flujo()` y se lee con el dedo o las flechas. En Registrar: monto, categoría (cuadrícula),
+  cuenta, descripción, fecha y opciones; ticket, dictado y repetir son los íconos de arriba.
+- Pruebas por partes: `SOLO=rediseno,planear npm test` corre solo esas; antes de fusionar se corren todas.
 - Datos de `plan.js` en la hoja Config (JSON, sin tocar el Apps Script): `Pagos programados` (planes por tarjeta:
   compras a meses de antes y promociones "paga después", por mes de fecha límite; `estadoCuenta` no cobra los meses que
   vienen), `Promesas de pago` (por persona) e `Ingresos esperados`. `Mensualidades anteriores` es el formato viejo:
