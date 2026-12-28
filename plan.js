@@ -435,10 +435,11 @@ function flujo(hasta, opc) {
   ingresosEsperados().forEach(x => add(x.f, x.m, x.d, '🎁', 'extra'));
   if (opc.promesas !== false) cobrosEsperados().forEach(x => add(x.fecha, x.monto, x.persona + ' te paga', '🤝', 'promesa'));
   ev.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : b.monto - a.monto));
-  // Gasto para vivir: lo que te queda del presupuesto de este mes y el presupuesto completo de los que siguen
+  // Gasto para vivir: lo que te queda del presupuesto de este mes y el de los que siguen, menos las mensualidades
+  // de lo que ya compraste (esas ya van en los pagos de las tarjetas)
   const vm = vivirMensual(), mk0 = hoyK.slice(0, 7), r = resumenMes(mk0);
   const gastadoMes = r2(r.enPres - fijosEnPres(mk0));
-  const porDia = f => { const mk = f.slice(0, 7); return mk === mk0 ? Math.max(0, vm - gastadoMes) / (diasDelMes(mk) - +hoyK.slice(8, 10) + 1) : vm / diasDelMes(mk); };
+  const porDia = f => { const mk = f.slice(0, 7); return mk === mk0 ? Math.max(0, vm - gastadoMes) / (diasDelMes(mk) - +hoyK.slice(8, 10) + 1) : Math.max(0, vm - mesesEnPres(mk)) / diasDelMes(mk); };
   // Saldo día por día
   let s = inicio, vivir = 0, bajo = { s: inicio, f: hoyK }, i = 0;
   const serie = [];
@@ -481,7 +482,7 @@ function hojaFlujo() {
   const fila = (t, v, cls) => '<div class="qrow"><span>' + t + '</span><b class="num ' + (cls || '') + '">' + (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v)) + '</b></div>';
   h += '<div class="card" style="padding:4px 16px">' + fila('Tienes hoy', r.inicio) + fila('Quincenas e ingresos fijos', r.ingresos, 'green') + (r.extra ? fila('Ingresos extra', r.extra, 'green') : '') +
     (r.promesas ? fila('Lo que te prometieron pagar', r.promesas, 'green') : '') + fila('Pagos de tarjetas', r.tarjetas, 'red') + fila('Pagos fijos y préstamos', r.fijos, 'red') +
-    fila('Vivir (tus presupuestos, ' + money(r.vm, true) + ' al mes)', -r.vivir, 'red') + '<div class="qrow tot"><span>Te quedan</span><b class="num' + (r.final < 0 ? ' red' : '') + '">' + money(r.final) + '</b></div></div>';
+    fila('Vivir (tus presupuestos, ' + money(r.vm, true) + ' al mes, menos lo que ya va en tus tarjetas a meses)', -r.vivir, 'red') + '<div class="qrow tot"><span>Te quedan</span><b class="num' + (r.final < 0 ? ' red' : '') + '">' + money(r.final) + '</b></div></div>';
   h += '<button class="switch" role="switch" aria-checked="' + !!F.promesas + '" ' + al('click', 'flujoPromesas') + '><span><b>Contar lo que te prometieron pagar</b><br><span class="muted">Las promesas de pago que anotaste en cada persona (Cuentas → Te deben).</span></span><span class="knob" aria-hidden="true"></span></button>';
   h += '<div class="fl">Día por día<button class="more" ' + al('click', 'abrirIngresoEsperado') + '>+ Ingreso extra</button></div>';
   h += r.ev.length ? '<div class="list">' + r.ev.map(e => '<div class="mv"><span class="ic" aria-hidden="true">' + e.ic + '</span><span class="tx"><div class="d1">' + esc(e.t) + '</div><div class="d2">' + fechaLarga(e.fecha) + ' · te quedan ' + money(e.saldo, true) + '</div></span>' +
