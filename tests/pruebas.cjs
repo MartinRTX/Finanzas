@@ -642,6 +642,12 @@ async function rediseno(b, base) {
   });
   ok(r.e[0].length === 3 && r.e[1].length === 1 && r.e[1][0] === r.cs[3] && Math.abs(r.e[2] - r.resto) < 0.02, 'separa en cuáles te pasaste y en cuáles te queda poco', r.e);
   ok(/Te pasaste en 3 categorías/.test(r.corto) && /Te queda poco en 1 categoría/.test(r.corto) && /Ver la que falta/.test(r.corto) && r.cs.slice(0, 4).every(c => r.largo.includes(c)) && !r.largo.includes(r.cs[4]), 'muestra las 2 peores y el resto con un botón', r);
+  r = await p.evaluate(() => {
+    VISTA_HERO = 'Mes'; pintar(); const f = document.querySelector('.franja'), t = [...f.querySelectorAll('span')], r = resumenMes(hoy().slice(0, 7)), raya = f.querySelector('i');
+    const col = t.map(x => getComputedStyle(x).backgroundColor), ancho = t.reduce((s, x) => s + parseFloat(x.style.width), 0);
+    return { ancho, espera: Math.min(100, r.enPres / r.presupuesto * 100), n: t.length, colores: new Set(col).size, raya: raya.className === (r.enPres > r.presupuesto ? '' : 'dia'), rojo: document.querySelectorAll('.hero .red, .cats .red, .hero .over').length };
+  });
+  ok(r.n >= 5 && r.colores === r.n && Math.abs(r.ancho - r.espera) < 0.2 && r.raya && r.rojo === 0, 'la barra del Inicio reparte tu gasto con un color por categoría, sin rojo', r);
   // Gráfica: dedo, teclado y puntos dentro del dibujo
   await p.locator('#fg-inicio').scrollIntoViewIfNeeded();
   const caja = await p.locator('#fg-inicio').boundingBox(), antes = await p.innerText('#fgl-inicio');

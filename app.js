@@ -149,23 +149,24 @@ function vibrar(ms) {
 
 const ICONO = {
   'Comida y antojos': '🌮', 'Salidas': '🎉', 'Gasolina': '⛽', 'Carro': '🚗', 'Familia y casa': '🏠',
-  'Salud y cuidado personal': '💊', 'Suscripciones y seguros': '🔁', 'Gustos y compras': '🛍️', 'Viajes': '✈️',
+  'Salud y cuidado personal': '💊', 'Suscripciones y seguros': '🔁', 'Gustos y compras': '🛍️', 'Viajes': '✈️', 'Educación': '🎓',
   'Intereses y comisiones': '🏦', 'Otros': '📦',
   'Sueldo': '💼', 'Bonos y apoyos': '🎁', 'Trabajos extra': '🧾', 'Regalos y familia': '💝', 'Rendimientos': '📈', 'Otro ingreso': '💵'
 };
 const emo = s => s ? '<span aria-hidden="true">' + s + '</span> ' : '';
 // Color de cada categoría (iconos de los movimientos)
 const COLOR = {
-  'Comida y antojos': '#F59E0B', 'Salidas': '#EC4899', 'Gasolina': '#EF4444', 'Carro': '#64748B', 'Familia y casa': '#10B981',
-  'Salud y cuidado personal': '#06B6D4', 'Suscripciones y seguros': '#8B5CF6', 'Gustos y compras': '#F472B6', 'Viajes': '#3B82F6',
-  'Intereses y comisiones': '#B45309', 'Otros': '#94A3B8',
-  'Sueldo': '#22C55E', 'Bonos y apoyos': '#84CC16', 'Trabajos extra': '#14B8A6', 'Regalos y familia': '#F43F5E', 'Rendimientos': '#0EA5E9', 'Otro ingreso': '#22C55E'
+  'Comida y antojos': 'var(--k1)', 'Salidas': 'var(--k2)', 'Gasolina': 'var(--k3)', 'Carro': 'var(--k4)', 'Familia y casa': 'var(--k5)',
+  'Salud y cuidado personal': 'var(--k6)', 'Suscripciones y seguros': 'var(--k7)', 'Gustos y compras': 'var(--k8)', 'Viajes': 'var(--k9)',
+  'Intereses y comisiones': 'var(--k10)', 'Educación': 'var(--k11)', 'Otros': 'var(--k0)',
+  'Sueldo': 'var(--k5)', 'Bonos y apoyos': 'var(--k7)', 'Trabajos extra': 'var(--k8)', 'Regalos y familia': 'var(--k2)', 'Rendimientos': 'var(--k4)', 'Otro ingreso': 'var(--k5)'
 };
+const colorCat = n => COLOR[n] || 'var(--k0)';
 function colorMov(m) {
-  if (m.tipo === 'Traspaso') return '#7C8A94';
-  if (m.tipo === 'Ajuste') return '#A1A1AA';
-  if (esPersonaTipo(m.tipo)) return '#6366F1';
-  return COLOR[m.categoria] || '#94A3B8';
+  if (m.tipo === 'Traspaso') return 'var(--k0)';
+  if (m.tipo === 'Ajuste') return 'var(--k0)';
+  if (esPersonaTipo(m.tipo)) return 'var(--k9)';
+  return colorCat(m.categoria);
 }
 // Cada cuenta se pinta como su plástico: Oro dorada, BBVA azul, Revolut grafito, Mercado Pago celeste…
 function estiloCuenta(c) {
@@ -192,7 +193,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '10.0';
+const VERSION_APP = '10.1';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -776,9 +777,9 @@ function tarjetaCategorias(r) {
   const { pasadas, poco } = estadoCategorias(r);
   if (!pasadas.length && !poco.length) return '';
   const cuantas = n => n + (n === 1 ? ' categoría' : ' categorías');
-  const fila = (x, pasada) => '<button class="ct" ' + al('click', 'abrirCategoriaHoy', x.c) + '><span class="ct-n">' + emo(ICONO[x.c]) + esc(x.c) + '</span>' +
-    '<span class="ct-v num">' + (pasada ? '<b class="red">' + money(-x.resto, true) + '</b> de más' : x.resto < 0.5 ? '<b class="amber">Ya no te queda</b>' : 'quedan <b class="amber">' + money(x.resto, true) + '</b>') + '</span>' +
-    (pasada ? '' : '<span class="meter" aria-hidden="true"><span class="warn" style="width:' + Math.min(100, x.pct).toFixed(1) + '%"></span></span>') + '</button>';
+  const fila = (x, pasada) => '<button class="ct" style="--c:' + colorCat(x.c) + '" ' + al('click', 'abrirCategoriaHoy', x.c) + '><span class="ct-ic" aria-hidden="true">' + esc(ICONO[x.c] || '🏷️') + '</span><span class="ct-n">' + esc(x.c) + '</span>' +
+    '<span class="ct-v num">' + (pasada ? '<b>' + money(-x.resto, true) + '</b> de más' : x.resto < 0.5 ? '<b>Ya no te queda</b>' : 'quedan <b>' + money(x.resto, true) + '</b>') + '</span>' +
+    (pasada ? '' : '<span class="meter" aria-hidden="true"><span style="width:' + Math.min(100, x.pct).toFixed(1) + '%"></span></span>') + '</button>';
   const ver = VER_CATS ? pasadas : pasadas.slice(0, 2), verPoco = VER_CATS ? poco : poco.slice(0, 3), faltan = pasadas.length - ver.length + poco.length - verPoco.length;
   let h = '<section class="card cats" aria-label="Tus categorías">';
   if (pasadas.length) h += '<div class="t1">Te pasaste en ' + cuantas(pasadas.length) + '</div>' + ver.map(x => fila(x, true)).join('');
@@ -903,11 +904,24 @@ function htmlSemana(s, compacto) {
   const diasPos = enCurso ? difDias(s.ini, hoyK) + 1 : 7;
   let h = '<div class="row between"><span class="t1">' + (enCurso ? 'Tu semana hasta hoy' : 'Tu semana') + '</span><span class="muted">' + fechaCorta(s.ini) + ' – ' + fechaCorta(s.fin) + '</span></div>' +
     '<div class="wk"><div><div class="muted">Gastaste</div><div class="amt num">' + money(s.neto) + '</div>' +
-    (dif !== null ? '<div class="sub ' + (dif > 0 ? 'red' : 'green') + '">' + (dif > 0 ? '▲ ' + dif + '% más' : dif < 0 ? '▼ ' + Math.abs(dif) + '% menos' : 'Igual') + ' que la anterior</div>' : '<div class="sub">Sin semana anterior para comparar</div>') + '</div>' +
-    '<div><div class="muted">Tu deuda</div><div class="amt num ' + (s.deuda > 0 ? 'red' : s.deuda < 0 ? 'green' : '') + '">' + (s.deuda > 0 ? '▲ ' : s.deuda < 0 ? '▼ ' : '') + money(Math.abs(s.deuda)) + '</div><div class="sub">' + (s.deuda > 0 ? 'subió' : s.deuda < 0 ? 'bajó' : 'sin cambio') + '</div></div></div>';
+    (dif !== null ? '<div class="sub ' + (dif > 0 ? '' : 'green') + '">' + (dif > 0 ? '▲ ' + dif + '% más' : dif < 0 ? '▼ ' + Math.abs(dif) + '% menos' : 'Igual') + ' que la anterior</div>' : '<div class="sub">Sin semana anterior para comparar</div>') + '</div>' +
+    '<div><div class="muted">Tu deuda</div><div class="amt num ' + (s.deuda < 0 ? 'green' : '') + '">' + (s.deuda > 0 ? '▲ ' : s.deuda < 0 ? '▼ ' : '') + money(Math.abs(s.deuda)) + '</div><div class="sub">' + (s.deuda > 0 ? 'subió' : s.deuda < 0 ? 'bajó' : 'sin cambio') + '</div></div></div>';
   if (s.top.length) h += '<div class="muted" style="margin-top:10px">En qué: ' + s.top.map(t => esc(t.k) + ' ' + money(t.v, true)).join(', ') + '.</div>';
   h += '<div class="muted" style="margin-top:6px">Registraste ' + s.dias + ' de ' + diasPos + ' días' + (s.cobrado ? '. Te pagaron ' + money(s.cobrado, true) : '') + '.</div>';
   return h;
+}
+
+// En qué se fue tu presupuesto: un tramo por categoría, siempre en el mismo orden. Si te pasaste, la raya es tu límite; si no, el día en que vas
+function franjaGasto(desde, hasta, presupuesto, avance, etiqueta) {
+  const tot = {};
+  cargosPresupuesto(desde, hasta).forEach(x => { if (!x.fuera && !fueraDePresupuesto(x.categoria)) tot[x.categoria] = r2((tot[x.categoria] || 0) + x.monto); });
+  const l = catsGasto().map(c => ({ c: c.nombre, v: tot[c.nombre] || 0 })).filter(x => x.v > 0), suma = r2(l.reduce((t, x) => t + x.v, 0)), escala = Math.max(suma, presupuesto) || 1;
+  const pasado = suma > presupuesto, top = l.slice().sort((a, b) => b.v - a.v), ver = top.length > 4 ? top.slice(0, 3) : top, resto = r2(top.slice(ver.length).reduce((t, x) => t + x.v, 0));
+  const fila = (n, v, c) => '<span style="--c:' + c + '">' + esc(n.split(' y ')[0]) + '<b class="num">' + money(v, true) + '</b></span>';
+  return '<div class="franja" role="img" aria-label="' + esc(etiqueta + (l.length ? '. ' + top.map(x => x.c + ' ' + money(x.v, true)).join(', ') : '')) + '">' +
+    l.map((x, i) => '<span' + (pasado && i === l.length - 1 ? ' class="fin"' : '') + ' style="--c:' + colorCat(x.c) + ';width:' + (x.v / escala * 100).toFixed(2) + '%"></span>').join('') +
+    '<i' + (pasado ? '' : ' class="dia"') + ' style="left:' + ((pasado ? presupuesto / escala : avance) * 100).toFixed(1) + '%"></i></div>' +
+    (l.length ? '<button class="fr-ley" ' + al('click', 'irAnalisis', 'Este mes') + '>' + ver.map(x => fila(x.c, x.v, colorCat(x.c))).join('') + (resto > 0 ? fila('Las demás', resto, 'transparent') : '') + '</button>' : '');
 }
 
 /* ===================== Inicio ===================== */
@@ -918,16 +932,16 @@ function vistaInicio() {
   const presupuesto = esQ ? r.presupuesto / 2 : r.presupuesto, neto = esQ ? gastoPres(desde, hasta) : r.enPres;
   const queda = r2(presupuesto - neto), totalDias = esQ ? rq.dias : diasDelMes(mk), dia = difDias(desde, hoy()) + 1;
   const pct = presupuesto > 0 ? Math.min(100, neto / presupuesto * 100) : 0, ritmo = presupuesto * dia / totalDias;
-  const cls = neto > presupuesto ? 'over' : neto > ritmo ? 'warn' : '';
   const periodo = esQ ? 'del ' + etiquetaRango(rq).replace('–', ' al ') : 'en ' + MESES[+mk.slice(5, 7) - 1];
   const usadosMes = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === mk).map(m => m.fijo));
   const pend = (esQ ? fijosDelPeriodo(desde, hasta, 'Gasto') : DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto')).filter(f => fijosPendientes(mk).some(x => x.id === f.id) && !usadosMes.has(f.id));
   const comprometido = r2(pend.reduce((s, f) => s + f.monto, 0));
   let h = '<section class="hero" aria-label="Presupuesto"><div class="hero-top"><span class="lbl">' + (queda >= 0 ? 'Te quedan para gastar' : 'Te pasaste por') + '</span>' +
     '<div class="seg mini" role="group" aria-label="Ver por">' + ['Quincena', 'Mes'].map(x => '<button class="' + (VISTA_HERO === x ? 'on' : '') + '" aria-pressed="' + (VISTA_HERO === x) + '" ' + al('click', 'vistaHero', x) + '>' + x + '</button>').join('') + '</div></div>' +
-    '<div class="big num' + (queda < 0 ? ' neg' : '') + '">' + money(Math.abs(queda), true) + '</div>' +
-    '<div class="meter" role="img" aria-label="Gastado ' + Math.round(pct) + ' por ciento; día ' + dia + ' de ' + totalDias + '"><div class="' + cls + '" style="width:' + pct.toFixed(1) + '%"></div><i class="today" style="left:' + (dia / totalDias * 100).toFixed(1) + '%"></i></div>' +
-    '<div class="of">Llevas ' + money(neto, true) + ' de ' + money(presupuesto, true) + ' ' + periodo + '. ' + (queda >= 0 ? (neto > ritmo ? 'Vas más rápido de lo que alcanza.' : 'Vas a buen ritmo.') : '') + '</div>' +
+    '<div class="big num">' + money(Math.abs(queda), true) + '</div>' +
+    franjaGasto(desde, hasta, presupuesto, dia / totalDias, 'Gastado ' + Math.round(pct) + ' por ciento; día ' + dia + ' de ' + totalDias) +
+    '<div class="of">Llevas ' + (queda < 0 ? money(neto, true) + '. La raya es tu límite: ' + money(presupuesto, true) + '.'
+      : money(neto, true) + ' de ' + money(presupuesto, true) + ' ' + periodo + '. ' + (neto > ritmo ? 'Vas más rápido de lo que alcanza.' : 'Vas a buen ritmo.')) + '</div>' +
     (comprometido > 0 && queda > 0 ? '<div class="of">De lo que te queda, <b>' + money(comprometido, true) + '</b> ya está apartado para ' + esc(pend.map(f => f.nombre).join(', ')) + '.</div>' : '') +
     '<div class="hero-pie"><button ' + al('click', 'irA', 'Cuentas') + '><span>Tienes hoy</span><b class="num">' + money(p.disp, true) + '</b>' + (apartadoMetas() ? '<small>' + money(p.disp - apartadoMetas(), true) + ' sin contar tus metas</small>' : '') + '</button>' +
     '<button ' + al('click', 'abrirPlan') + '><span>Debes a bancos</span><b class="num">' + money(p.deuda, true) + '</b></button></div></section>';
@@ -962,7 +976,7 @@ function vistaMiPlan() {
     '<div class="muted">' + (bajo > 0 ? 'Has bajado ' + money(bajo) + ' desde el ' + fechaCorta(minCorte()) + '.' : bajo < 0 ? 'Subió ' + money(-bajo) + ' desde el ' + fechaCorta(minCorte()) + '.' : 'Igual que el ' + fechaCorta(minCorte()) + '.') +
     (plan.meses ? ' Terminas hacia <b class="green">' + mesDentro(plan.meses) + '</b>; primero ' + esc(plan.orden[0].c.nombre) + '.' : '') + '</div><div class="chev" aria-hidden="true">›</div></button>';
   h += '<div class="grid2" style="margin-bottom:12px">' +
-    '<div class="stat"><div class="muted">Patrimonio neto</div><div class="amt sm num' + (p.neto < 0 ? ' red' : '') + '">' + money(p.neto) + '</div>' + (p.teDeben ? '<div class="sub">Si te pagan: ' + money(p.conCobros) + '</div>' : '') + '</div>' +
+    '<div class="stat"><div class="muted">Patrimonio neto</div><div class="amt sm num">' + money(p.neto) + '</div>' + (p.teDeben ? '<div class="sub">Si te pagan: ' + money(p.conCobros) + '</div>' : '') + '</div>' +
     '<button class="stat" ' + al('click', 'verPersonas') + '><div class="muted">Te deben</div><div class="amt sm num green">' + money(p.teDeben) + '</div>' + (p.debes ? '<div class="sub">Debes a personas ' + money(p.debes) + '</div>' : '') + '</button></div>';
   h += tarjetaMetas();
   return h;
@@ -1109,9 +1123,9 @@ function vistaPresupuesto() {
   let h = barraMes();
   h += '<div class="grid2" style="margin-bottom:12px">' +
     '<div class="stat"><div class="muted">Gasto neto</div><div class="amt sm num">' + money(r.neto) + '</div></div>' +
-    '<div class="stat"><div class="muted">' + (queda < 0 ? 'Te pasaste por' : 'Te queda') + '</div><div class="amt sm num' + (queda < 0 ? ' red' : '') + '">' + money(Math.abs(queda)) + '</div></div>' +
+    '<div class="stat"><div class="muted">' + (queda < 0 ? 'Te pasaste por' : 'Te queda') + '</div><div class="amt sm num">' + money(Math.abs(queda)) + '</div></div>' +
     '<div class="stat"><div class="muted">Ingresos</div><div class="amt sm num">' + money(r.ingresos) + '</div></div>' +
-    '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num' + (r.ahorro < 0 ? ' red' : ' green') + '">' + money(r.ahorro) + '</div></div></div>';
+    '<div class="stat"><div class="muted">Ahorro</div><div class="amt sm num' + (r.ahorro < 0 ? '' : ' green') + '">' + money(r.ahorro) + '</div></div></div>';
   if (MES === hoy().slice(0, 7)) h += tarjetaProyeccion(MES);
   if (r.ajustes) h += '<div class="note">Este mes hubo ' + money(Math.abs(r.ajustes)) + ' en ajustes al cuadrar: dinero que ' + (r.ajustes < 0 ? 'salió' : 'entró') + ' sin registrarse. Ya está contado en el ahorro.</div>';
   if (r.fuera.length) h += '<div class="note info">Gastos únicos que no cuentan en tu presupuesto: ' + esc(r.fuera.map(x => x.nombre + ' ' + money(x.monto, true)).join(', ')) + '.</div>';
@@ -1120,13 +1134,12 @@ function vistaPresupuesto() {
   const filaCat = c => {
     const fuera = !(c.presupuesto > 0), n = fuera ? netoCat(r, c.nombre) : presCat(r, c.nombre), p = c.presupuesto || 0;
     const pct = p > 0 ? n / p * 100 : 0;
-    const cls = !fuera && n > p ? 'over' : pct >= 80 ? 'warn' : '';
     const resto = fuera ? 0 : r2(p - n);
     return '<button class="cat" ' + al('click', 'abrirCategoria', c.nombre) + '><div class="top2"><span class="nm">' + emo(ICONO[c.nombre]) + esc(c.nombre) + '</span>' +
       '<span class="num t1">' + money(n, true) + '</span></div>' +
-      '<div class="meter" aria-hidden="true"><div class="' + cls + '" style="width:' + Math.min(100, pct).toFixed(1) + '%"></div></div>' +
-      '<div class="sub"><span>' + (p ? 'de ' + money(p, true) : n ? 'Gasto único: no cuenta en el presupuesto' : 'Sin presupuesto') + '</span><span class="' + (resto < 0 ? 'red' : '') + '">' +
-      (resto < 0 ? money(-resto, true) + ' de más' : p ? 'quedan ' + money(resto, true) : '') + '</span></div></button>';
+      '<div class="meter kc" style="--c:' + colorCat(c.nombre) + '" aria-hidden="true"><div style="width:' + Math.min(100, pct).toFixed(1) + '%"></div>' + (pct > 100 ? '<i style="left:' + (10000 / pct).toFixed(1) + '%"></i>' : '') + '</div>' +
+      '<div class="sub"><span>' + (p ? 'de ' + money(p, true) : n ? 'Gasto único: no cuenta en el presupuesto' : 'Sin presupuesto') + '</span><span>' +
+      (resto < 0 ? '<b>' + money(-resto, true) + ' de más</b>' : p ? 'quedan ' + money(resto, true) : '') + '</span></div></button>';
   };
   h += '<div class="list">' + catsGasto().filter(c => !vacia(c)).map(filaCat).join('') + '</div>';
   if (vacias.length) h += '<details class="arch" style="margin-top:4px"><summary>Sin presupuesto ni gastos (' + vacias.length + ')</summary><div class="list">' + vacias.map(filaCat).join('') + '</div></details>';
@@ -1139,7 +1152,7 @@ function vistaPresupuesto() {
   h += '<h2>Pagos fijos<button class="more" ' + al('click', 'abrirFijo') + '>Agregar</button></h2>';
   h += fs.length ? '<div class="list">' + fs.map(f => {
     const ok = usados.has(f.id);
-    return '<div class="fj"><button class="mv" ' + al('click', 'abrirFijo', f.id) + '><span class="ic" aria-hidden="true">' + (f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : esc(ICONO[f.categoria] || '📌')) + '</span>' +
+    return '<div class="fj"><button class="mv" ' + al('click', 'abrirFijo', f.id) + '><span class="ic" style="--c:' + colorCat(f.categoria) + '" aria-hidden="true">' + (f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : esc(ICONO[f.categoria] || '📌')) + '</span>' +
       '<span class="tx"><div class="d1">' + esc(f.nombre) + '</div><div class="d2">' + (f.dia ? 'Día ' + f.dia + ', ' : '') + esc(f.tipo === 'Traspaso' ? 'pago a ' + f.aCuenta : f.cuenta || (f.dia ? 'cuenta por elegir' : 'Cuenta por elegir')) + '</div></span>' +
       '<span class="m num' + (f.tipo === 'Ingreso' ? ' in' : '') + '">' + (f.tipo === 'Ingreso' ? '+' : '') + money(f.monto, f.monto % 1 === 0) + '</span></button>' +
       (ok ? '<span class="fj-ok" role="img" aria-label="Ya registrado en ' + MESES[+MES.slice(5, 7) - 1] + '">✓</span>' : esteMes ? '<button class="fj-reg" ' + al('click', 'usarFijo', f.id) + ' aria-label="Registrar ' + esc(f.nombre) + '">Registrar</button>' : '') + '</div>';
@@ -1202,7 +1215,7 @@ function vistaTendencias() {
   const conDatos = vals.filter(v => v !== null && v > 0);
   const prom = conDatos.length ? r2(conDatos.reduce((a, b) => a + b, 0) / conDatos.length) : 0;
   h += '<div class="card"><div class="t1">¿Cuánto gastas al mes?</div><div class="muted" style="margin:2px 0 10px">Gasto neto (ya descuenta reembolsos). Promedio: <b class="num">' + money(prom, true) + '</b>; presupuesto actual: ' + money(pres, true) + '.</div>' +
-    graficaMeses(meses, vals, pres, pm) + '<div class="leyenda" style="margin-top:6px"><span><i class="sw"></i>Dentro del presupuesto</span><span><i class="sw" style="background:var(--debt)"></i>Arriba del presupuesto</span></div>' +
+    graficaMeses(meses, vals, pres, pm) + '<div class="leyenda" style="margin-top:6px"><span><i class="sw"></i>Dentro del presupuesto</span><span><i class="sw" style="background:var(--sun-bar)"></i>Arriba del presupuesto</span></div>' +
     '<div class="tip" id="tipMes" aria-live="polite">Toca una barra para ver el detalle.</div>' +
     '<details class="arch"><summary>Ver como tabla</summary><table class="tabla"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gasto neto</th><th>Diferencia</th></tr></thead><tbody>' +
     meses.slice().reverse().map(m => pm[m] ? '<tr><td>' + nombreMes(m) + '</td><td class="num">' + money(pm[m].ingreso, true) + '</td><td class="num">' + money(pm[m].gasto, true) + '</td><td class="num ' + (pm[m].ingreso - pm[m].gasto < 0 ? 'red' : '') + '">' + money(pm[m].ingreso - pm[m].gasto, true) + '</td></tr>' : '<tr><td>' + nombreMes(m) + '</td><td colspan="3" class="muted">Sin registro</td></tr>').join('') + '</tbody></table></details></div>';
@@ -1300,7 +1313,7 @@ function vistaCuentas() {
     let sub = c.tipo;
     if (deuda && c.diaPago) { const d = proximoDia(c.diaPago); sub += d === 0 ? ', pago hoy' : d === 1 ? ', pago mañana' : ', pago en ' + d + ' días'; }
     return '<button class="acc rowbtn" ' + al('click', 'abrirDetalle', c.nombre) + '><span class="aic ' + estiloCuenta(c) + '" aria-hidden="true">' + ICONO_CUENTA[c.tipo] + '</span><span class="tx"><span class="t1">' + esc(c.nombre) + '</span><span class="muted">' + esc(sub) + '</span></span>' +
-      '<span class="amt sm num' + (deuda && s < 0 ? ' red' : '') + '">' + money(deuda ? -s : s) + '</span><span class="chev" aria-hidden="true">›</span></button>';
+      '<span class="amt sm num">' + money(deuda ? -s : s) + '</span><span class="chev" aria-hidden="true">›</span></button>';
   };
   const filaP = x => {
     const s = saldoPersona(x);
@@ -1309,7 +1322,7 @@ function vistaCuentas() {
   };
   let h = '<div class="grid2" style="margin:12px 0 4px">' +
     '<div class="stat"><div class="muted">Disponible</div><div class="amt sm num">' + money(p.disp) + '</div></div>' +
-    '<div class="stat"><div class="muted">Deuda con bancos</div><div class="amt sm red num">' + money(p.deuda) + '</div></div></div>';
+    '<div class="stat"><div class="muted">Deuda con bancos</div><div class="amt sm num">' + money(p.deuda) + '</div></div></div>';
   h += '<h2>Tus tarjetas<button class="more" ' + al('click', 'abrirPlan') + '>Plan de deuda</button></h2><div class="plastics" role="list">' + activas().filter(esDeuda).map(plastico).join('') + '</div>';
   h += '<h2>Tu dinero' + (fx('cuadrar') ? '<button class="more" ' + al('click', 'abrirCuadrarTodo') + '>Cuadrar todo</button>' : '') + '</h2><div class="list">' + activas().filter(c => !esDeuda(c)).map(fila).join('') + '</div>';
   h += '<p class="hint">Toca una cuenta para pagar, mover, cuadrar o ver su historial. Cuadra cada domingo' + (fx('cuadrar') ? ' con "Cuadrar todo": escribes lo que dice cada banco y la app te dice qué falta' : '') + '.</p>';
@@ -1360,7 +1373,7 @@ function hojaDetalle() {
   if (c.diaPago) det.push('pago día ' + c.diaPago);
   if (c.tasa) det.push('tasa ' + (c.tasa * 100).toFixed(1) + '% anual');
   let h = titulo(esc(c.nombre));
-  h += '<div class="card flat"><div class="muted">' + (deuda ? (s <= 0 ? 'Lo que debes' : 'Saldo a favor') : 'Saldo') + '</div><div class="amt num' + (deuda && s < 0 ? ' red' : '') + '" style="font-size:30px">' + money(deuda ? -s : s) + '</div>' +
+  h += '<div class="card flat"><div class="muted">' + (deuda ? (s <= 0 ? 'Lo que debes' : 'Saldo a favor') : 'Saldo') + '</div><div class="amt num" style="font-size:30px">' + money(deuda ? -s : s) + '</div>' +
     '<div class="muted">' + esc(det.join(', ')) + '</div><div class="muted">Al corte del ' + fechaCorta(c.fechaCorte) + ': ' + money(deuda ? -c.saldoCorte : c.saldoCorte) + '</div></div>';
   const ps = deuda ? pagoSinIntereses(c) : null, ci = deuda ? cicloTarjeta(c, hoy()) : null;
   if (ci) h += '<div class="card" style="margin-top:10px"><div class="qrow"><span>Lo que compres hoy lo pagas el</span><b>' + fechaCorta(ci.pago) + ' (' + ci.dias + ' días)</b></div>' +
@@ -1654,7 +1667,7 @@ function hojaMov() {
     const visibles = FORM.verTodas || cats.length <= 8 ? cats : cats.slice(0, 7);
     if (sel && visibles.indexOf(sel) < 0) visibles[6] = sel;
     h += '<div class="fl">' + (t === 'Ingreso' ? '¿De dónde viene?' : t === 'Reembolso' ? '¿Qué gasto te devolvieron?' : '¿En qué?') + '</div>';
-    h += '<div class="tiles" role="group" aria-label="Categoría">' + visibles.map(c => '<button class="' + (FORM.categoria === c.nombre ? 'on' : '') + '" aria-pressed="' + (FORM.categoria === c.nombre) + '" ' + al('click', 'setForm', 'categoria', c.nombre) + '>' +
+    h += '<div class="tiles" role="group" aria-label="Categoría">' + visibles.map(c => '<button style="--c:' + colorCat(c.nombre) + '" class="' + (FORM.categoria === c.nombre ? 'on' : '') + '" aria-pressed="' + (FORM.categoria === c.nombre) + '" ' + al('click', 'setForm', 'categoria', c.nombre) + '>' +
       '<span class="ti" aria-hidden="true">' + esc(ICONO[c.nombre] || '🏷️') + '</span><span>' + esc(c.nombre) + '</span></button>').join('') +
       (visibles.length < cats.length ? '<button class="mas" ' + al('click', 'setForm', 'verTodas', true) + '><span class="ti" aria-hidden="true">＋</span><span>Más (' + (cats.length - visibles.length) + ')</span></button>' : '') + '</div>';
     if (t === 'Gasto') h += '<div class="hint" id="quedaCat" aria-live="polite">' + textoQuedaCat() + '</div>';
@@ -1699,7 +1712,7 @@ function textoQuedaCat() {
   let monto = Math.max(0, parseMonto(FORM.monto) || 0);
   if (FORM.dividir && !usaMSI() && !FORM.despues) { const pr = partesDividir(monto); if (pr.con.length) monto = pr.tuya; }
   const resto = r2(c.presupuesto - presCat(resumenMes(mk), c.nombre) + antes - monto / meses), cuando = mk === hoy().slice(0, 7) ? 'este mes' : 'en ' + MESES[+mk.slice(5, 7) - 1];
-  if (resto < -0.004) return (monto ? 'Con esto te pasas ' : 'Ya te pasaste ') + '<b class="red">' + money(-resto, true) + '</b> del presupuesto de ' + cuando + ' (' + money(c.presupuesto, true) + ').';
+  if (resto < -0.004) return (monto ? 'Con esto te pasas ' : 'Ya te pasaste ') + '<b class="amber">' + money(-resto, true) + '</b> del presupuesto de ' + cuando + ' (' + money(c.presupuesto, true) + ').';
   return (monto ? 'Con esto te quedan ' : 'Te quedan ') + '<b>' + money(resto, true) + '</b> de ' + money(c.presupuesto, true) + ' ' + cuando + '.';
 }
 function cargosDeMov(m, mk) { const n = repartido(m) || (esMSI(m) ? m.meses : 1); return unicoFuera(m) ? 0 : r2(m.monto / n); }
@@ -2226,9 +2239,9 @@ function tarjetaProyeccion(mk) {
   const p = proyeccionMes(mk), sobra = r2(p.presupuesto - p.proy), max = Math.max(p.proy, p.presupuesto) || 1;
   return '<div class="card"><div class="t1">Proyección de ' + MESES[+mk.slice(5, 7) - 1] + '</div>' +
     '<div class="muted" style="margin:2px 0 8px">Con tu ritmo de ' + money(p.diario, true) + ' al día' + (p.pend ? ' y ' + money(p.pend, true) + ' de fijos que faltan' : '') + '.</div>' +
-    '<div class="row between"><span class="amt num' + (sobra < 0 ? ' red' : '') + '">' + money(p.proy, true) + '</span><span class="muted">presupuesto ' + money(p.presupuesto, true) + '</span></div>' +
+    '<div class="row between"><span class="amt num">' + money(p.proy, true) + '</span><span class="muted">presupuesto ' + money(p.presupuesto, true) + '</span></div>' +
     '<div class="hbar" style="margin:10px 0 8px" role="img" aria-label="Proyección ' + money(p.proy, true) + ' contra presupuesto ' + money(p.presupuesto, true) + '"><div class="' + (sobra < 0 ? 'over' : '') + '" style="width:' + (p.proy / max * 100).toFixed(1) + '%"></div><i style="left:' + (p.presupuesto / max * 100).toFixed(1) + '%"></i></div>' +
-    '<div class="muted">' + (sobra >= 0 ? 'Terminarías con <b class="green">' + money(sobra, true) + '</b> debajo del presupuesto.' : 'Te pasarías por <b class="red">' + money(-sobra, true) + '</b>.') +
+    '<div class="muted">' + (sobra >= 0 ? 'Terminarías con <b class="green">' + money(sobra, true) + '</b> debajo del presupuesto.' : 'Te pasarías por <b>' + money(-sobra, true) + '</b>.') +
     (p.maxDiario !== null ? ' Para no pasarte, gasta máximo <b>' + money(Math.max(0, p.maxDiario), true) + ' al día</b> el resto del mes.' : '') + '</div></div>';
 }
 
@@ -2258,14 +2271,14 @@ function vistaCategorias() {
   cats.forEach(c => { if (slot[c]) reb.push({ n: c, v: x.cat[c], s: slot[c] }); else { otras.v += x.cat[c]; otras.cats.push(c); } });
   if (otras.v > 0) reb.push(otras);
   h += '<div class="card"><div class="t1">¿En qué se fue tu dinero?</div><div class="muted" style="margin:2px 0 6px">Gasto neto de ' + nombreMes(MES_CAT) + ' por categoría (ya descuenta reembolsos).</div>' +
-    '<div class="dona-wrap">' + dona(reb, total) + '<div class="dona-ley">' + reb.map(r => '<button class="ley" ' + (r.n === 'Resto' ? '' : al('click', 'verCatMes', r.n)) + '><i class="sw s' + r.s + '"></i><span>' + esc(r.n) + '</span><b class="num">' + Math.round(r.v / total * 100) + '%</b></button>').join('') + '</div></div>' +
+    '<div class="dona-wrap">' + dona(reb, total) + '<div class="dona-ley">' + reb.map(r => '<button class="ley" ' + (r.n === 'Resto' ? '' : al('click', 'verCatMes', r.n)) + '><i class="sw" style="--c:' + (r.n === 'Resto' ? 'var(--k0)' : colorCat(r.n)) + '"></i><span>' + esc(r.n) + '</span><b class="num">' + Math.round(r.v / total * 100) + '%</b></button>').join('') + '</div></div>' +
     (otras.cats.length ? '<p class="hint" style="margin-top:4px">Resto: ' + esc(otras.cats.join(', ')) + '.</p>' : '') + '</div>';
   h += '<div class="card" style="padding:6px 16px"><div class="cat-h"><span>Categoría</span><span>Gasto · % del mes</span></div>' + cats.map(c => {
     const v = x.cat[c], pa = anterior ? Math.max(0, pm[anterior].cat[c] || 0) : null, pr = prom(c);
     const dif = pa ? Math.round((v - pa) / pa * 100) : null;
-    return '<button class="cat-row" ' + al('click', 'verCatMes', c) + '><span class="cat-nm"><i class="sw s' + (slot[c] || 0) + '"></i>' + emo(ICONO[c]) + esc(c) + '</span>' +
+    return '<button class="cat-row" ' + al('click', 'verCatMes', c) + '><span class="cat-nm"><i class="sw" style="--c:' + (slot[c] ? colorCat(c) : 'var(--k0)') + '"></i>' + emo(ICONO[c]) + esc(c) + '</span>' +
       '<span class="num"><b>' + money(v, true) + '</b> <span class="muted">' + (v / total * 100).toFixed(1) + '%</span></span>' +
-      '<span class="cat-cmp muted">' + (anterior ? (dif === null ? 'Nuevo vs ' + MESES[+anterior.slice(5, 7) - 1].slice(0, 3) : '<span class="' + (dif > 0 ? 'red' : 'green') + '">' + (dif > 0 ? '▲ ' : dif < 0 ? '▼ ' : '') + Math.abs(dif) + '%</span> vs ' + MESES[+anterior.slice(5, 7) - 1].slice(0, 3)) : '') +
+      '<span class="cat-cmp muted">' + (anterior ? (dif === null ? 'Nuevo vs ' + MESES[+anterior.slice(5, 7) - 1].slice(0, 3) : '<span class="' + (dif > 0 ? 'amber' : 'green') + '">' + (dif > 0 ? '▲ ' : dif < 0 ? '▼ ' : '') + Math.abs(dif) + '%</span> vs ' + MESES[+anterior.slice(5, 7) - 1].slice(0, 3)) : '') +
       (pr ? ' · promedio ' + money(pr, true) : '') + '</span></button>';
   }).join('') + '<div class="qrow tot"><span>Total</span><b class="num">' + money(total, true) + '</b></div></div>';
   h += '<p class="hint">Toca una categoría para ver cada gasto del mes y cómo ha ido en los meses pasados. "vs" compara contra el mes anterior con registro; el promedio es de los 3 anteriores.</p>';
@@ -2277,7 +2290,7 @@ function dona(reb, total) {
   let off = 0, s = '<svg class="dona" viewBox="0 0 160 160" role="img" aria-label="Gasto por categoría: ' + esc(reb.map(r => r.n + ' ' + Math.round(r.v / total * 100) + '%').join(', ')) + '">';
   reb.forEach(r => {
     const len = r.v / total * C;
-    s += '<circle cx="80" cy="80" r="' + R + '" class="seg s' + r.s + '" stroke-dasharray="' + Math.max(0.5, len - gap).toFixed(2) + ' ' + C.toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"' +
+    s += '<circle cx="80" cy="80" r="' + R + '" class="seg" style="--c:' + (r.n === 'Resto' ? 'var(--k0)' : colorCat(r.n)) + '" stroke-dasharray="' + Math.max(0.5, len - gap).toFixed(2) + ' ' + C.toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"' +
       (r.n !== 'Resto' ? ' ' + al('click', 'verCatMes', r.n) + '' : '') + '><title>' + esc(r.n) + ': ' + money(r.v, true) + ' (' + Math.round(r.v / total * 100) + '%)</title></circle>';
     off += len;
   });
@@ -2366,7 +2379,7 @@ function aplicarTema(t) {
   const r = document.documentElement;
   if (t === 'light' || t === 'dark') r.dataset.theme = t; else delete r.dataset.theme;
   const oscuro = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', oscuro ? '#0A0F0D' : '#F1F5F3'));
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', oscuro ? '#000000' : '#F4F4F6'));
 }
 function elegirTema(t) { LS.set('fin_tema', t); aplicarTema(t); vibrar(8); pintarHoja(); }
 function abrirAjustes() { if (!DATA) return; FORM = { vista: 'ajustes' }; abrirHoja(); pintarHoja(); enfocarTitulo(); }
