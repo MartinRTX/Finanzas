@@ -652,6 +652,8 @@ async function rediseno(b, base) {
   r = await p.evaluate(() => ['Inicio', 'Movimientos', 'Análisis', 'Cuentas'].map(v => { irA(v); const t = document.getElementById('titulo'), l = document.querySelector('.appbar .logo').getBoundingClientRect(), a = document.querySelector('.appbar .in');
     return l.width >= 28 && l.left < t.getBoundingClientRect().left && t.scrollWidth <= t.clientWidth && a.scrollWidth <= a.clientWidth; }));
   ok(r.every(Boolean), 'el logo va en la esquina y el título no se corta a 360 px', r);
+  r = await p.evaluate(() => { irA('Movimientos'); const s = document.getElementById('sync'), cabe = (t, c) => { s.className = 'sync' + c; s.textContent = t; return s.scrollWidth <= s.clientWidth; }; const x = [cabe('✓ Al día', ''), cabe('12 sin subir', ' pend')]; pintarSync(); return x; });
+  ok(r.every(Boolean), 'junto al título más largo se lee si estás al día o cuánto falta por subir', r);
   await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => irA('Inicio'));
   // Gráfica: dedo, teclado y puntos dentro del dibujo
   await p.locator('#fg-inicio').scrollIntoViewIfNeeded();
