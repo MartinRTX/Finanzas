@@ -193,7 +193,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '10.2';
+const VERSION_APP = '10.3';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -634,9 +634,10 @@ function arrancar() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       // Versión nueva: si estás capturando algo, espera a que cierres la hoja
       if (!tenia) return;
-      if (FORM) { RECARGA_PENDIENTE = true; } else location.reload();
+      const e = document.activeElement;
+      if (FORM || (e && /^(INPUT|TEXTAREA)$/.test(e.tagName) && e.value)) RECARGA_PENDIENTE = true; else location.reload();
     });
-    navigator.serviceWorker.register('sw.js').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(reg => { REG_SW = reg; return revisarVersion(0); }).catch(() => {});
   }
   // Pide a Chrome que no borre lo guardado en el celular aunque falte espacio
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
@@ -650,7 +651,8 @@ function arrancar() {
   window.addEventListener('offline', pintarSync);
   window.addEventListener('pagehide', guardarBorrador);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { guardarBorrador(); programarAvisos(); OCULTA_DESDE = Date.now(); return; }
+    if (document.visibilityState === 'hidden') { guardarBorrador(); programarAvisos(); OCULTA_DESDE = Date.now(); if (RECARGA_PENDIENTE && !FORM) location.reload(); return; }
+    revisarVersion(300000).catch(() => {});
     if (bloqueoOn() && OCULTA_DESDE && Date.now() - OCULTA_DESDE > 60000) pedirHuella();
     if (FORM && !$('sheet').classList.contains('show')) { $('sheet').classList.remove('hide'); $('scrim').classList.remove('hide'); $('sheet').classList.add('show'); $('scrim').classList.add('show'); pintarHoja(); }
     if (!FORM) fondoInerte(false);
@@ -659,6 +661,20 @@ function arrancar() {
   });
   setInterval(enviar, 30000);
   setInterval(pintarSync, 60000);
+}
+// Busca una versión nueva de la app. Android la deja viva en segundo plano por días, así que también se revisa al volver a ella
+let REG_SW = null, REVISADA = 0;
+function revisarVersion(cada) {
+  if (!REG_SW || Date.now() - REVISADA < cada) return Promise.resolve();
+  REVISADA = Date.now();
+  return REG_SW.update();
+}
+async function buscarVersion() {
+  if (!REG_SW) { toast('Aquí no se puede revisar. Cierra la app y vuelve a abrirla.'); return; }
+  toast('Buscando versión nueva…');
+  try { await revisarVersion(0); } catch (e) { toast('No se pudo revisar. Checa tu señal e intenta otra vez.'); return; }
+  if (REG_SW.installing || REG_SW.waiting || RECARGA_PENDIENTE) { toast('Hay versión nueva. Se está instalando…'); cerrarHoja(); }
+  else toast('Ya tienes la última versión, la ' + VERSION_APP + '.');
 }
 // Siempre queda una entrada extra en el historial (la "guardia"): el gesto atrás cierra la hoja abierta o regresa a Inicio,
 // y en Inicio hay que hacerlo dos veces seguidas para salir (en el APK la app se va al fondo).
@@ -2412,7 +2428,8 @@ function hojaAjustes() {
   h += '<div class="fl">Conexión</div><div class="card flat"><div class="muted">' + (DEMO ? 'Estás en modo ejemplo: nada se guarda en tu hoja.' :
     'Conectada a ' + esc(BASE && BASE.hoja ? BASE.hoja : 'tu hoja de Google') + '. Última actualización: ' + haceCuanto(LS.get('fin_ultima', 0)) + '.') + '</div>' +
     (!DEMO ? '<div class="muted" style="margin-top:4px">App v' + VERSION_APP + (NATIVO ? ' (Android)' : '') + ' · Apps Script v' + ver + (ver < 4 ? ' <b class="red">(falta actualizar el código de Apps Script a la v4)</b>' : ' ✓') + '</div>' : '') +
-    '<div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirGuia') + '>Ver guía</button>' + (DEMO ? '<button class="btn sm" ' + al('click', 'salirDemo') + '>Salir del modo ejemplo</button>' : '<button class="btn sm ghost" ' + al('click', 'actualizar', true) + '>Actualizar ahora</button>') +
+    '<div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirGuia') + '>Ver guía</button>' + (DEMO ? '<button class="btn sm" ' + al('click', 'salirDemo') + '>Salir del modo ejemplo</button>' : '<button class="btn sm ghost" ' + al('click', 'actualizar', true) + '>Bajar mis datos</button>') +
+    '<button class="btn sm ghost" ' + al('click', 'buscarVersion') + '>Buscar versión nueva</button>' +
     '<button class="btn sm ghost" ' + al('click', 'cambiarConexion') + '>Cambiar conexión</button>' + (NATIVO && !DEMO ? '<button class="btn sm ghost" ' + al('click', 'copiarLinkApp') + '>Copiar link</button>' : '') + '</div></div>';
   h += '<div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
   return h;
