@@ -7,7 +7,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -41,7 +40,6 @@ public class FinanzasWidget extends AppWidgetProvider {
         String monto = p.getString("w_monto", "");
         v.setTextViewText(R.id.w_etiqueta, p.getString("w_etiqueta", "Finanzas"));
         v.setTextViewText(R.id.w_monto, monto.isEmpty() ? "Abre la app" : monto);
-        v.setTextColor(R.id.w_monto, p.getBoolean("w_rojo", false) ? Color.parseColor("#FF8A78") : Color.WHITE);
         String sub = p.getString("w_sub", ""), sub2 = p.getString("w_sub2", "");
         v.setTextViewText(R.id.w_sub, sub);
         v.setViewVisibility(R.id.w_sub, sub.isEmpty() ? View.GONE : View.VISIBLE);

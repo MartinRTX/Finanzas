@@ -20,7 +20,7 @@ final class Notificaciones {
     static final String CANAL_RAPIDO = "rapido", CANAL_DETECTADO = "detectados", CANAL_RECORDATORIO = "recordatorio";
     static final int ID_RAPIDA = 7001, ID_RECORDATORIO = 7002;
     static final String TEXTO = "texto";
-    private static final int VERDE = 0xFF0D7A5E;
+    private static final int VERDE = 0xFF148A57;
 
     private Notificaciones() { }
 

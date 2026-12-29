@@ -30,7 +30,6 @@ public class FinanzasPlugin extends Plugin {
         e.putString("w_monto", call.getString("monto", ""));
         e.putString("w_sub", call.getString("sub", ""));
         e.putString("w_sub2", call.getString("sub2", ""));
-        e.putBoolean("w_rojo", Boolean.TRUE.equals(call.getBoolean("rojo", false)));
         e.putString("w_favs", call.getString("favs", "[]"));
         if (Boolean.TRUE.equals(call.getBoolean("registradoHoy", false))) e.putString("ultimo_dia", AccionesReceiver.hoy());
         e.apply();

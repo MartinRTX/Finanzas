@@ -648,6 +648,11 @@ async function rediseno(b, base) {
     return { ancho, espera: Math.min(100, r.enPres / r.presupuesto * 100), n: t.length, colores: new Set(col).size, raya: raya.className === (r.enPres > r.presupuesto ? '' : 'dia'), rojo: document.querySelectorAll('.hero .red, .cats .red, .hero .over').length };
   });
   ok(r.n >= 5 && r.colores === r.n && Math.abs(r.ancho - r.espera) < 0.2 && r.raya && r.rojo === 0, 'la barra del Inicio reparte tu gasto con un color por categoría, sin rojo', r);
+  await p.setViewportSize({ width: 360, height: 780 });
+  r = await p.evaluate(() => ['Inicio', 'Movimientos', 'Análisis', 'Cuentas'].map(v => { irA(v); const t = document.getElementById('titulo'), l = document.querySelector('.appbar .logo').getBoundingClientRect(), a = document.querySelector('.appbar .in');
+    return l.width >= 28 && l.left < t.getBoundingClientRect().left && t.scrollWidth <= t.clientWidth && a.scrollWidth <= a.clientWidth; }));
+  ok(r.every(Boolean), 'el logo va en la esquina y el título no se corta a 360 px', r);
+  await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => irA('Inicio'));
   // Gráfica: dedo, teclado y puntos dentro del dibujo
   await p.locator('#fg-inicio').scrollIntoViewIfNeeded();
   const caja = await p.locator('#fg-inicio').boundingBox(), antes = await p.innerText('#fgl-inicio');
