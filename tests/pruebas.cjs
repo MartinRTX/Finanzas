@@ -131,7 +131,7 @@ async function formulario(b, base) {
   ok(await p.evaluate(() => $('fDesc').value === 'Oxxo Centro' && FORM.categoria === 'Comida y antojos'), 'tocar sugerencia llena descripción y categoría');
   // Repetido: pide confirmar
   await p.evaluate(() => { $('fMonto').value = '230'; FORM.monto = '230'; FORM.cuenta = 'BBVA Oro'; guardarMovForm(); });
-  ok(await p.evaluate(() => FORM && /registraste lo mismo/.test(FORM.err)), 'avisa de gasto repetido');
+  ok(await p.evaluate(() => FORM && /Ya hay uno igual/.test(FORM.err)), 'avisa de gasto repetido');
   await p.evaluate(() => cerrarHojaReal()); await p.waitForTimeout(280);
   await p.evaluate(() => { abrirRegistro({ tipo: 'Gasto', monto: 85000, categoria: 'Viajes' }); guardarMovForm(); });
   ok(await p.evaluate(() => FORM && /sobre un cero/.test(FORM.err)), 'avisa de monto muy grande');
@@ -211,7 +211,7 @@ async function botones(b, base) {
   console.log('• Botones (sin código en el HTML, con CSP estricta)');
   const p = await nuevaPagina(b, base);
   // Todas las acciones escritas en el código existen como funciones de la app
-  const fuente = ['index.html', 'app.js', 'extras.js', 'rapido.js', 'plan.js'].map(f => fs.readFileSync(path.join(RAIZ, f), 'utf8')).join('\n');
+  const fuente = ['index.html', 'app.js', 'extras.js', 'rapido.js', 'plan.js', 'automatico.js', 'fijos.js'].map(f => fs.readFileSync(path.join(RAIZ, f), 'utf8')).join('\n');
   const enLinea = fuente.match(/\son[a-z]+\s*=\s*\\?["']/gi);
   ok(!enLinea, 'el código no escribe atributos onclick, onmousedown, etc.', enLinea);
   const nombres = new Set([...fuente.matchAll(/al\('(?:click|input|change|keydown|focus|mousedown)', '(\w+)'/g)].map(m => m[1]).concat([...fuente.matchAll(/data-click="(\w+)"/g)].map(m => m[1]), ['detalleMes', 'detalleCatMes']));  // las de la gráfica llegan por variable
@@ -534,7 +534,7 @@ async function voz(b, base) {
   // Guardar varias desde la barra
   const g = await p.evaluate(() => { const n = DATA.movs.length; RAPIDO_TXT = '85 café y 40 pan con débito'; enviarRapido(); return { nuevos: DATA.movs.length - n, barra: RAPIDO_TXT }; });
   ok(g.nuevos === 2 && g.barra === '', 'Enter guarda los dos', g);
-  const parcial = await p.evaluate(() => { const n = DATA.movs.length; RAPIDO_TXT = '85 café y 200'; enviarRapido(); return { nuevos: DATA.movs.length - n, barra: RAPIDO_TXT }; });
+  const parcial = await p.evaluate(() => { const n = DATA.movs.length; RAPIDO_TXT = '90 café y 200'; enviarRapido(); return { nuevos: DATA.movs.length - n, barra: RAPIDO_TXT }; });
   ok(parcial.nuevos >= 1 && parcial.barra.length >= 0, 'guarda lo completo y deja lo demás en la barra', parcial);
   // Preguntas por voz
   const q = await p.evaluate(() => {
@@ -626,6 +626,83 @@ async function planear(b, base) {
   ok(fl.tarjetas < 0 && fl.ingresos > 0 && fl.promesas > 0 && fl.quincenas >= 5, 'cuenta tarjetas, quincenas y lo prometido', fl);
   ok(fl.html && fl.html6 && fl.inicio, 'la hoja y la tarjeta de Inicio se muestran', fl);
   ok(p.errores.length === 0, 'planear sin errores', p.errores);
+  await p.context().close();
+}
+
+async function repetidos(b, base) {
+  console.log('• Repetidos, pagos fijos (semanales y reconocidos), lo borrado y ¿Cómo lo registro?');
+  const p = await nuevaPagina(b, base);
+  // Reconocer un pago fijo escrito a mano
+  let r = await p.evaluate(() => {
+    DATA.movs = DATA.movs.filter(m => !m.fijo); const mk = hoy().slice(0, 7), sp = DATA.fijos.find(f => f.id === 'fijo-spotify');
+    const m = (o) => Object.assign({ id: 'z', tipo: 'Gasto', monto: 139, fecha: mk + '-02', cuenta: 'BBVA Oro', aCuenta: '', categoria: 'Suscripciones y seguros', desc: '', fijo: '' }, o), q = o => { const x = fijoDe(m(o)); return x ? [x.f.id, x.seguro] : null; };
+    return { nombre: q({ desc: 'Spotify', monto: 145 }), sinNombre: q({}), lejos: q({ fecha: mk + '-20' }), otraCat: q({ desc: 'Oxxo', categoria: 'Salidas' }), dudoso: q({ desc: 'Pago Spotify', monto: 239 }), otro: q({ desc: 'Tacos', monto: 80, categoria: 'Salidas' }), sp: sp.monto };
+  });
+  ok(r.nombre && r.nombre[1] && r.sinNombre && r.sinNombre[1] && r.lejos && !r.lejos[1] && !r.otraCat && r.dudoso && !r.dudoso[1] && !r.otro, 'reconoce el pago fijo por nombre, monto, categoría y fecha; si duda, pregunta', r);
+  // Un pago fijo con nombre malicioso se muestra como texto
+  r = await p.evaluate(() => {
+    const id = 'fijo-malo'; encolar('guardarFijo', [{ id, nombre: '<img src=x onerror="window.PWN=1">zeta', tipo: 'Gasto', monto: 61, categoria: 'Otros', cuenta: 'Revolut', aCuenta: '', dia: null, activo: true }], true);
+    abrirRegistro({ tipo: 'Gasto', monto: 61, categoria: 'Otros', cuenta: 'Revolut', desc: 'zeta' }); const liga = $('ligaFijo').textContent, img = !!document.querySelector('#sheet img');
+    guardarMovForm(); const m = DATA.movs.find(x => x.monto === 61), img2 = !!document.querySelector('.toast img'); encolar('borrarFijo', [id], true); return { liga, img, img2, ligado: m && m.fijo === id };
+  });
+  await p.waitForTimeout(500);
+  ok(/Se contará como tu pago fijo/.test(r.liga) && !r.img && !r.img2 && r.ligado && !(await p.evaluate(() => window.PWN)), 'antes de guardar dice a qué pago fijo se liga, y los nombres raros salen como texto', r);
+  // Semanales: se cuentan por semana y las viejas se dan por saltadas
+  r = await p.evaluate(() => {
+    const ds = diaDeSemana(hoy()), id = 'fijo-apoyo';
+    encolar('guardarFijo', [{ id, nombre: 'Apoyo casa', tipo: 'Gasto', monto: 330, categoria: 'Familia y casa', cuenta: 'Revolut', aCuenta: '', dia: null, activo: true }], true); guardarSemanal(id, ds);
+    const f = DATA.fijos.find(x => x.id === id), v0 = vivirMensual(), l = semanasFijo(f, sumarDias(hoy(), -30), sumarDias(hoy(), 20));
+    const m = { id: uid(), fecha: sumarDias(hoy(), -2), tipo: 'Gasto', monto: 330, cuenta: 'Revolut', aCuenta: '', categoria: 'Familia y casa', desc: 'Para la casa', registrado: Date.now(), persona: '', fijo: '', meses: null };
+    const x = fijoDe(m), otraCuenta = fijoDe(Object.assign({}, m, { cuenta: 'BBVA Oro', desc: 'Mandado' }));
+    encolar('guardarMov', [ligarFijo(m)], true);
+    const ev = eventosProximos(30).filter(e => e.t === 'Apoyo casa'), fl = flujo(sumarDias(hoy(), 20)).ev || [];
+    return { n: l.length, primero: l[0] === hoy(), x: x && x.seguro, otra: otraCuenta && otraCuenta.seguro, despues: semanasFijo(f, hoy(), sumarDias(hoy(), 20)).length, hecho: !!movFijo(f, hoy()), ev: ev.length, evF: ev[0] && ev[0].fecha === sumarDias(hoy(), 7), flujo: fl.filter(e => e.t === 'Apoyo casa').length, mes: montoAlMes(f) };
+  });
+  ok(r.n === 3 && r.primero && r.despues === 2 && r.hecho && r.ev === 1 && r.evF && r.mes === 1430 && r.flujo === 2, 'pago fijo semanal: sale cada semana, se cubre con 3 días de margen y cuenta en el pronóstico', r);
+  ok(r.x === true && !r.otra, 'lo semanal se reconoce por monto, categoría y cuenta; con otra cuenta no se liga solo', r);
+  // Repetidos en el formulario, la barra y los traspasos
+  await p.evaluate(() => { irA('Inicio'); abrirRegistro({ tipo: 'Gasto', monto: 250, categoria: 'Salidas', desc: 'Tacos', cuenta: 'BBVA Oro', fecha: sumarDias(hoy(), -1) }); guardarMovForm(); }); await p.waitForTimeout(600);
+  r = await p.evaluate(() => {
+    const n = DATA.movs.length; abrirRegistro({ tipo: 'Gasto', monto: 250, categoria: 'Salidas', desc: 'Tacos', cuenta: 'Revolut' }); guardarMovForm();
+    const err = FORM && FORM.err, a = DATA.movs.length - n; guardarMovForm(); return { err, a, b: DATA.movs.length - n };
+  });
+  ok(/Ya hay uno igual/.test(r.err) && r.a === 0 && r.b === 1, 'avisa del repetido aunque sea de otro día u otra cuenta, y deja guardarlo al segundo intento', r);
+  await p.waitForTimeout(600);
+  r = await p.evaluate(() => {
+    const n = DATA.movs.length; RAPIDO_TXT = '250 tacos con bbva oro'; enviarRapido(); const a = DATA.movs.length - n, queda = RAPIDO_TXT; enviarRapido();
+    encolar('guardarMov', [{ id: 'tr1', fecha: hoy(), tipo: 'Traspaso', monto: 4321.5, cuenta: 'BBVA Débito', aCuenta: 'BBVA Oro', categoria: '', desc: 'Pago', registrado: Date.now(), persona: '', fijo: '', meses: null }], true);
+    const m = { id: '', tipo: 'Gasto', monto: 4321.5, fecha: hoy(), cuenta: 'BBVA Débito', categoria: 'Otros', desc: 'x', persona: '', fijo: '' };
+    return { a, queda, b: DATA.movs.length - n, cruz: avisoRepetido(m), destino: avisoRepetido(Object.assign({}, m, { cuenta: 'BBVA Oro' })), chico: avisoRepetido(Object.assign({}, m, { monto: 18 })), det: !!yaRegistrado('Gasto', 4321.5, hoy(), 'BBVA Débito') };
+  });
+  ok(r.a === 0 && r.queda && r.b === 2, 'la barra rápida también avisa y guarda al segundo intento', r);
+  ok(/ya está como traspaso/.test(r.cruz) && r.chico === '' && r.destino === '' && r.det, 'un pago de tarjeta que ya es traspaso no se vuelve gasto', r);
+  // Lo que borras no regresa
+  r = await p.evaluate(() => {
+    guardarConfigJSON('Pagos únicos', [{ id: 'u1', fecha: hoy(), tipo: 'Gasto', monto: 77.7, cuenta: 'BBVA Oro', categoria: 'Otros', desc: 'Único de prueba' }]); cobrarPagosUnicos();
+    const u = DATA.movs.find(m => m.fijo === 'unico:u1'), otra = () => DATA.movs.filter(m => m.fijo === 'unico:u1').length;
+    editarMov(u.id); borrarMovForm(); procesosSolos(); const a = otra(), txt = document.querySelector('.toast').textContent;
+    document.querySelector('.toast button').click(); const b = otra(), lista = pagosUnicos().length;
+    guardarConfigJSON('Rendimientos', { Revolut: [{ desde: sumarDias(hoy(), -20), tasa: 15 }] }); rendimientosSolos();
+    const rd = DATA.movs.find(m => /^rend:/.test(m.fijo || '')); FORM = null; let c = -1; if (rd) { editarMov(rd.id); borrarMovForm(); rendimientosSolos(); c = DATA.movs.filter(m => /^rend:/.test(m.fijo || '')).length; }
+    return { a, txt, b, lista, rd: !!rd, c };
+  });
+  ok(r.a === 0 && /No se volverá a registrar solo/.test(r.txt) && r.b === 1 && r.lista === 1, 'un pago programado que borras no regresa, y Deshacer lo recupera', r);
+  ok(r.rd && r.c === 0, 'los rendimientos que borras tampoco regresan', r);
+  // Guía: conserva lo que ya escribiste
+  await p.waitForTimeout(500);
+  r = await p.evaluate(() => {
+    FORM = null; abrirRegistro({ tipo: 'Gasto', monto: 900, desc: 'Cena' }); abrirComo(); const n = document.querySelectorAll('#sheet details.como').length;
+    registrarComo(1, 2); const msi = FORM.msi && FORM.monto == 900 && FORM.desc === 'Cena'; abrirComo(); registrarComo(1, 0); const tr = FORM.tipo === 'Traspaso' && FORM.monto == 900; abrirComo(); volverComo();
+    const dd = COMO.every((g, i) => g[1].every((x, j) => { if (!x[3]) return true; abrirComo(); registrarComo(i, j); return FORM.tipo === x[3].tipo; })); return { n, msi, tr, vuelve: FORM.vista === 'mov', dd };
+  });
+  ok(r.n === 12 && r.msi && r.tr && r.vuelve && r.dd, '"¿Cómo lo registro?" abre el formulario correcto sin perder lo escrito', r);
+  // El formulario del pago fijo guarda y quita lo semanal
+  r = await p.evaluate(() => {
+    FORM = null; abrirFijo('fijo-apoyo'); const html = $('sheet').innerHTML; FORM.semana = 1; guardarFijoForm(); const a = diaSemanaFijo({ id: 'fijo-apoyo' });
+    abrirFijo('fijo-apoyo'); FORM.semanal = false; FORM.dia = '5'; guardarFijoForm(); return { dias: /class="dias7"/.test(html), a, b: diaSemanaFijo({ id: 'fijo-apoyo' }), dia: DATA.fijos.find(f => f.id === 'fijo-apoyo').dia };
+  });
+  ok(r.dias && r.a === 1 && r.b === null && r.dia === 5, 'en el pago fijo eliges cada mes o cada semana', r);
+  ok(p.errores.length === 0, 'repetidos sin errores', p.errores);
   await p.context().close();
 }
 
@@ -728,7 +805,7 @@ async function importar(b, base) {
   const s = await servidor(), base = 'http://127.0.0.1:' + s.address().port;
   const b = await chromium.launch();
   try {
-    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, rediseno, importar].filter(f => !process.env.SOLO || process.env.SOLO.split(',').includes(f.name))) await prueba(b, base);
+    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, rediseno, repetidos, importar].filter(f => !process.env.SOLO || process.env.SOLO.split(',').includes(f.name))) await prueba(b, base);
   } catch (e) { ok(false, 'la prueba se cayó', e.message); }
   await b.close(); s.close();
   console.log('\n' + pasaron + ' revisiones pasaron, ' + fallas.length + ' fallaron.');

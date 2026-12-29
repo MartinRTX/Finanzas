@@ -70,9 +70,9 @@ function verAnalisis(x) { SUB_ANALISIS = x; pintar(); }
 function moverSemana(d) { SEMANA += d; pintar(); }
 function elegirRango(r) { RANGO = r; pintar(); }
 function pasoGuia(d) { FORM.paso += d; pintarHoja(); }
-function escribirMonto() { if (FORM) { FORM.monto = this.value; verCalc(); verQuedaCat(); } }
+function escribirMonto() { if (FORM) { FORM.monto = this.value; verCalc(); verQuedaCat(); verLiga(); } }
 function escribirNuevaPersona() { if (FORM) { FORM.nuevaPNombre = this.value; FORM.persona = null; } }
-function escribirDesc() { if (FORM) { FORM.desc = this.value; verSugDesc(this.value); } }
+function escribirDesc() { if (FORM) { FORM.desc = this.value; verSugDesc(this.value); verLiga(); } }
 function enfocarDesc() { if (!REPINTANDO) { const e = this; setTimeout(() => e.scrollIntoView({ block: 'center' }), 350); } }
 function cambiarDesc() { alEscribirDesc(this.value); }
 function fechaHoy() { setForm('fecha', hoy()); }
@@ -193,7 +193,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '10.3';
+const VERSION_APP = '10.4';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -580,7 +580,7 @@ function fijosPendientes(mk) {
   const corte = minCorte();
   // Si el día del pago cayó antes del corte, ese mes ya está dentro de los saldos del corte
   const antesDelCorte = f => f.dia && (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) < corte;
-  return DATA.fijos.filter(f => fijoVigente(f) && !usados.has(f.id) && !antesDelCorte(f));
+  return DATA.fijos.filter(f => fijoVigente(f) && (esSemanal(f) ? semanasFijo(f, mk + '-01', conDia(mk, 31)).length > 0 : !usados.has(f.id) && !antesDelCorte(f)));
 }
 function fijoVigente(f) {
   if (f.activo === false) return false;
@@ -878,7 +878,7 @@ function mesesEnPres(mk) {
 // Fijos que corresponden a un periodo (por su día; los que no tienen día van en la primera quincena)
 function fijosDelPeriodo(desde, hasta, tipo) {
   const mk = desde.slice(0, 7), q1 = desde.slice(8, 10) === '01';
-  return DATA.fijos.filter(f => fijoVigente(f) && f.tipo === tipo && (f.dia ? (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) >= desde && (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) <= hasta : q1));
+  return DATA.fijos.filter(f => fijoVigente(f) && f.tipo === tipo && (esSemanal(f) ? semanasFijo(f, desde, hasta).length > 0 : f.dia ? (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) >= desde && (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) <= hasta : q1));
 }
 function inicioSemana(f) { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return claveDia(d); }
 function racha() {
@@ -949,9 +949,8 @@ function vistaInicio() {
   const queda = r2(presupuesto - neto), totalDias = esQ ? rq.dias : diasDelMes(mk), dia = difDias(desde, hoy()) + 1;
   const pct = presupuesto > 0 ? Math.min(100, neto / presupuesto * 100) : 0, ritmo = presupuesto * dia / totalDias;
   const periodo = esQ ? 'del ' + etiquetaRango(rq).replace('–', ' al ') : 'en ' + MESES[+mk.slice(5, 7) - 1];
-  const usadosMes = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === mk).map(m => m.fijo));
-  const pend = (esQ ? fijosDelPeriodo(desde, hasta, 'Gasto') : DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto')).filter(f => fijosPendientes(mk).some(x => x.id === f.id) && !usadosMes.has(f.id));
-  const comprometido = r2(pend.reduce((s, f) => s + f.monto, 0));
+  const pend = (esQ ? fijosDelPeriodo(desde, hasta, 'Gasto') : DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto')).filter(f => fijosPendientes(mk).some(x => x.id === f.id));
+  const comprometido = r2(pend.reduce((s, f) => s + montoPendiente(f, desde, hasta), 0));
   let h = '<section class="hero" aria-label="Presupuesto"><div class="hero-top"><span class="lbl">' + (queda >= 0 ? 'Te quedan para gastar' : 'Te pasaste por') + '</span>' +
     '<div class="seg mini" role="group" aria-label="Ver por">' + ['Quincena', 'Mes'].map(x => '<button class="' + (VISTA_HERO === x ? 'on' : '') + '" aria-pressed="' + (VISTA_HERO === x) + '" ' + al('click', 'vistaHero', x) + '>' + x + '</button>').join('') + '</div></div>' +
     '<div class="big num">' + money(Math.abs(queda), true) + '</div>' +
@@ -1042,7 +1041,7 @@ function pagosDomiciliados() {
       const e = estadoCuenta(c, k), marca = 'auto:' + k;
       // Solo pagos de la última semana, para no inventar pagos viejos al activar la domiciliación
       if (!e || e.limite > hoy() || difDias(e.limite, hoy()) > 7 || e.falta <= 0.5) continue;
-      if (DATA.movs.some(m => m.fijo === marca && m.aCuenta === c.nombre)) continue;
+      if (DATA.movs.some(m => m.fijo === marca && m.aCuenta === c.nombre) || borradosAuto().indexOf(marca + '|' + c.nombre) >= 0) continue;
       encolar('guardarMov', [{ id: uid(), fecha: e.limite, tipo: 'Traspaso', monto: e.falta, cuenta: origen.nombre, aCuenta: c.nombre, categoria: '',
         desc: 'Pago domiciliado, estado de cuenta ' + fechaCorta(k), registrado: Date.now(), persona: '', fijo: marca, meses: null }], true);
       toast('Registré el pago domiciliado de ' + c.nombre + ': ' + money(e.falta));
@@ -1163,15 +1162,16 @@ function vistaPresupuesto() {
     ' Las compras a meses cuentan en tu presupuesto solo la mensualidad de cada mes, y las categorías sin presupuesto (gastos únicos) van aparte.</p>';
 
   // Pagos fijos
-  const usados = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === MES).map(m => m.fijo)), esteMes = MES === hoy().slice(0, 7);
+  const esteMes = MES === hoy().slice(0, 7), delMes = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === MES).map(m => m.fijo));
+  const usados = esteMes ? new Set(DATA.fijos.filter(f => movFijo(f, hoy())).map(f => f.id)) : delMes;
   const fs = DATA.fijos.filter(fijoVigente).sort((a, b) => (usados.has(a.id) - usados.has(b.id)) || ((a.dia || 99) - (b.dia || 99)));
   h += '<h2>Pagos fijos<button class="more" ' + al('click', 'abrirFijo') + '>Agregar</button></h2>';
   h += fs.length ? '<div class="list">' + fs.map(f => {
     const ok = usados.has(f.id);
     return '<div class="fj"><button class="mv" ' + al('click', 'abrirFijo', f.id) + '><span class="ic" style="--c:' + colorCat(f.categoria) + '" aria-hidden="true">' + (f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : esc(ICONO[f.categoria] || '📌')) + '</span>' +
-      '<span class="tx"><div class="d1">' + esc(f.nombre) + '</div><div class="d2">' + (f.dia ? 'Día ' + f.dia + ', ' : '') + esc(f.tipo === 'Traspaso' ? 'pago a ' + f.aCuenta : f.cuenta || (f.dia ? 'cuenta por elegir' : 'Cuenta por elegir')) + '</div></span>' +
+      '<span class="tx"><div class="d1">' + esc(f.nombre) + '</div><div class="d2">' + (textoCuando(f) ? textoCuando(f) + ', ' : '') + esc(f.tipo === 'Traspaso' ? 'pago a ' + f.aCuenta : f.cuenta || (textoCuando(f) ? 'cuenta por elegir' : 'Cuenta por elegir')) + '</div></span>' +
       '<span class="m num' + (f.tipo === 'Ingreso' ? ' in' : '') + '">' + (f.tipo === 'Ingreso' ? '+' : '') + money(f.monto, f.monto % 1 === 0) + '</span></button>' +
-      (ok ? '<span class="fj-ok" role="img" aria-label="Ya registrado en ' + MESES[+MES.slice(5, 7) - 1] + '">✓</span>' : esteMes ? '<button class="fj-reg" ' + al('click', 'usarFijo', f.id) + ' aria-label="Registrar ' + esc(f.nombre) + '">Registrar</button>' : '') + '</div>';
+      (ok ? '<span class="fj-ok" role="img" aria-label="Ya registrado ' + (esteMes ? periodoFijo(f, hoy()).nombre : 'en ' + MESES[+MES.slice(5, 7) - 1]) + '">✓</span>' : esteMes ? '<button class="fj-reg" ' + al('click', 'usarFijo', f.id) + ' aria-label="Registrar ' + esc(f.nombre) + '">Registrar</button>' : '') + '</div>';
   }).join('') + '</div><p class="hint">Toca uno para editarlo.</p>' : '<div class="list"><div class="empty">Sin pagos fijos. Agrega Spotify, seguros o tu quincena para registrarlos con un toque.</div></div>';
   const inactivos = DATA.fijos.filter(f => !fijoVigente(f));
   if (typeof htmlPagosUnicos === 'function') h += htmlPagosUnicos();
@@ -1420,7 +1420,7 @@ function hojaDetalle() {
 const GUIA = [
   ['👋', 'Registra en el momento', 'Toca <b>+</b> cada vez que gastes o te paguen. Son 4 toques: monto, categoría, cuenta y Guardar. Si se te va la señal, se sube después.'],
   ['💳', 'Gasto, Traspaso o Personas', '<b>Gasto</b>: compraste algo (con débito, efectivo o tarjeta).<br><b>Traspaso</b>: pagaste una tarjeta o moviste dinero entre cuentas; no es gasto.<br><b>Personas</b>: le prestaste a alguien, te pagó, o tú debes.'],
-  ['🧾', 'Reembolsos y gastos divididos', 'Si pagaste por varios, activa <b>Dividir con otros</b>: tu parte es gasto y lo demás queda como "te deben". Si alguien te devuelve lo de algo, es <b>Ingreso → Es un reembolso</b>.'],
+  ['🧾', 'Reembolsos y gastos divididos', 'Si pagaste por varios, activa <b>Compartido con alguien</b>: tu parte es gasto y lo demás queda como "te deben". Si alguien te devuelve lo de algo, es <b>Ingreso → Es un reembolso</b>.'],
   ['⚖️', 'Cuadra cada domingo', 'En Cuentas toca una cuenta → <b>Cuadrar</b> y escribe lo que dice tu banco. Así nunca vuelves a perder la pista como de junio a septiembre.'],
   ['📅', 'Tu quincena y tu deuda', 'Cuando registres tu quincena, Inicio te dice cuánto va a gastos y cuánto a deudas. En Análisis ves a dónde se va tu dinero mes con mes.'],
   ['🏦', 'Tu BBVA Oro y los meses sin intereses', 'Los gastos salen con tu Oro para aprovechar hasta ~50 días de financiamiento. Si compras a meses, activa <b>A meses sin intereses</b>: al estado de cuenta solo entra la mensualidad. En Inicio ves cuánto pagar para no generar intereses.'],
@@ -1471,7 +1471,7 @@ function pintarHoja() {
   if (!FORM) return;
   const f = { mov: hojaMov, cat: hojaCategoria, cuadrar: hojaCuadrar, cuenta: hojaCuenta, nuevaCuenta: hojaNuevaCuenta, persona: hojaPersona,
               nuevaPersona: hojaNuevaPersona, fijo: hojaFijo, plan: hojaPlan, detalle: hojaDetalle, guia: hojaGuia, ajustes: hojaAjustes, meta: hojaMeta, catMes: hojaCatMes, ticket: hojaTicket, importar: hojaImportar, proximos: hojaProximos, alcanza: hojaAlcanza,
-              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado,
+              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado, como: hojaComo,
               rendimiento: hojaRendimiento, pagoUnico: hojaPagoUnico }[FORM.vista];
   const a = document.activeElement, foco = a && a.id, sel = a && a.selectionStart, top = $('sheet').scrollTop;
   $('sheet').innerHTML = '<div class="grabzone" id="grab"><div class="grab"></div></div>' + f();
@@ -1640,6 +1640,7 @@ function hojaMov() {
     '" aria-pressed="' + (FORM[campo] === c.nombre) + '" ' + al('click', 'setForm', campo, c.nombre) + '>' + esc(c.nombre) + '</button>').join('') + '</div>';
   const conRepetir = !ed && (t === 'Gasto' || t === 'Ingreso' || t === 'Traspaso');
   let h = ed ? titulo('Editar movimiento') : '<div class="reg-top">' + titulo('Registrar') +
+    '<button class="iconbtn" ' + al('click', 'abrirComo') + ' aria-label="¿Cómo lo registro?">' + ICON_DUDA + '</button>' +
     (t === 'Gasto' && fx('ticket') ? '<button class="iconbtn" ' + al('click', 'abrirHojaTicket') + ' aria-label="Llenar con la foto del ticket">' + ICON_CAM + '</button>' : '') +
     '<button class="iconbtn dictar-form" ' + al('click', 'dictar', 'form') + ' aria-label="Dictar">' + ICON_MIC + '</button>' +
     (conRepetir ? '<button class="iconbtn" ' + al('click', 'setForm', 'repetir', !FORM.repetir) + ' aria-expanded="' + !!FORM.repetir + '" aria-label="Repetir un gasto o un pago fijo">' + ICON_REP + '</button>' : '') + '</div>';
@@ -1696,7 +1697,7 @@ function hojaMov() {
   }
   const ph = { Gasto: 'Ej. Oxxo, gasolina Pemex', Ingreso: 'Ej. Quincena', Traspaso: 'Ej. Pago tarjeta', Reembolso: 'Ej. Aaron me pagó la pizza', Ajuste: '', 'Presté': 'Ej. Para la renta', 'Me pagaron': 'Ej. Abono', 'Me prestaron': '', 'Le pagué': '' }[t] || '';
   h += '<div class="fl"><label for="fDesc">Descripción</label></div><input id="fDesc" class="inp" maxlength="200" autocomplete="off" placeholder="' + ph + '" value="' + esc(FORM.desc) + '" ' + al('input', 'escribirDesc') + ' ' + al('focus', 'enfocarDesc') + ' ' + al('change', 'cambiarDesc') + '>' +
-    '<div id="sugDesc" class="sug" role="group" aria-label="Descripciones que ya usaste"></div>';
+    '<div id="sugDesc" class="sug" role="group" aria-label="Descripciones que ya usaste"></div><div class="hint" id="ligaFijo" aria-live="polite">' + htmlLiga() + '</div>';
   const ayer = sumarDias(hoy(), -1);
   h += '<div class="fl">Fecha</div><div class="datewrap pick" role="group" aria-label="Fecha">' +
     '<button class="' + (FORM.fecha === hoy() ? 'on' : '') + '" aria-pressed="' + (FORM.fecha === hoy()) + '" ' + al('click', 'fechaHoy') + '>Hoy</button>' +
@@ -1712,8 +1713,7 @@ function hojaMov() {
 }
 // Pagos fijos que faltan este mes y tus gastos frecuentes, para llenar todo con un toque
 function htmlRepetir(t) {
-  const mk = hoy().slice(0, 7), usados = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === mk).map(m => m.fijo));
-  const fs = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === t && !usados.has(f.id)), favs = t === 'Gasto' ? favoritos() : [];
+  const fs = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === t && !movFijo(f, hoy())), favs = t === 'Gasto' ? favoritos() : [];
   if (!fs.length && !favs.length) return '<div class="note info">Aún no hay nada que repetir. Aquí salen tus gastos frecuentes y los pagos fijos que falten este mes.</div>';
   return '<div class="pick rep" role="group" aria-label="Repetir">' + fs.map(f => '<button ' + al('click', 'aplicarFijo', f.id) + '>' + emo('📌') + esc(f.nombre) + ' ' + money(f.monto, f.monto % 1 === 0) + '</button>').join('') +
     favs.map((f, i) => '<button ' + al('click', 'aplicarFavorito', i) + '>' + esc(etiquetaFav(f)) + '</button>').join('') + '</div>';
@@ -1890,11 +1890,14 @@ function guardarMovForm() {
   if (falta) { FORM.err = falta; pintarHoja(); vibrar([20, 40, 20]); return; }
   const nuevo = !FORM.id, firma = t + '|' + monto + '|' + FORM.cuenta + '|' + FORM.fecha;
   if (FORM.confirmado !== firma) {
-    const igual = nuevo && DATA.movs.find(m => m.tipo === t && m.monto === monto && m.cuenta === FORM.cuenta && m.fecha === FORM.fecha && Date.now() - (m.registrado || 0) < 15 * 60000);
+    const rep = nuevo ? avisoRepetido(movDeForm()) : '';
     const aviso = monto >= 50000 && t !== 'Ajuste' ? '¿Seguro que fueron ' + money(monto) + '? Revisa que no sobre un cero. Toca Guardar otra vez para confirmar.'
-      : igual ? 'Hace ' + Math.max(1, Math.round((Date.now() - igual.registrado) / 60000)) + ' min registraste lo mismo (' + money(monto) + ' con ' + FORM.cuenta + '). Si es otro, toca Guardar otra vez.' : '';
+      : rep ? rep + ' Si es otro, toca Guardar otra vez.' : '';
     if (aviso) { FORM.confirmado = firma; FORM.err = aviso; pintarHoja(); vibrar([20, 40, 20]); return; }
   }
+  // Si es uno de tus pagos fijos, queda ligado para que no siga saliendo como pendiente
+  const pf = nuevo && !FORM.sinFijo && !FORM.dividir && !FORM.despues ? fijoDe(movDeForm()) : null, ligado = pf && pf.seguro ? pf.f : null;
+  if (ligado) FORM.fijo = ligado.id;
   if (nuevaPersona) encolar('guardarPersona', [{ nombre: nuevaPersona, saldoCorte: 0, fechaCorte: minCorte() || hoy(), nota: '' }], true);
   if (t === 'Gasto' && FORM.dividir && !usaMSI() && !FORM.despues) {
     const pr = partesDividir(monto);
@@ -1919,7 +1922,7 @@ function guardarMovForm() {
   cerrarHoja();
   if (F.desdeCuadre) setTimeout(abrirCuadrarTodo, 350);
   const nombre = { Gasto: 'Gasto guardado', Ingreso: 'Ingreso guardado', Traspaso: 'Traspaso guardado', Reembolso: 'Reembolso guardado', Ajuste: 'Ajuste guardado' }[t] || 'Guardado';
-  toast(nuevo ? nombre : 'Cambios guardados', nuevo ? { txt: 'Deshacer', fn: () => encolar('borrarMov', [m.id]) } : null);
+  toast(nuevo ? nombre + (ligado ? '. Es tu pago fijo ' + ligado.nombre : '') : 'Cambios guardados', nuevo ? { txt: 'Deshacer', fn: () => encolar('borrarMov', [m.id]) } : null);
 }
 function usaMSI() { const c = DATA.cuentas.find(x => x.nombre === FORM.cuenta); return FORM.tipo === 'Gasto' && !!FORM.msi && !!c && c.tipo === 'Crédito'; }
 function borrarMovForm() {
@@ -1928,11 +1931,12 @@ function borrarMovForm() {
   const copia = Object.assign({}, m); delete copia._pend;
   FORM._guardado = true;
   const planes = planesPago(), suyo = planes.some(p => p.mov === m.id), partes = partesDe(m.id).map(x => { const c = Object.assign({}, x); delete c._pend; return c; });
+  const recordar = olvidarAutomatico(m);
   encolar('borrarMov', [m.id]);
   partes.forEach(x => encolar('borrarMov', [x.id], true));
   if (suyo) guardarPlanes(planes.filter(p => p.mov !== m.id));
   cerrarHoja();
-  toast('Movimiento eliminado' + (partes.length ? ' (y lo que te debían de él)' : ''), { txt: 'Deshacer', fn: () => { encolar('guardarMov', [copia]); partes.forEach(x => encolar('guardarMov', [x], true)); if (suyo) guardarPlanes(planes); } });
+  toast('Movimiento eliminado' + (partes.length ? ' (y lo que te debían de él)' : recordar ? '. No se volverá a registrar solo' : ''), { txt: 'Deshacer', fn: () => { if (recordar) recordar(); encolar('guardarMov', [copia]); partes.forEach(x => encolar('guardarMov', [x], true)); if (suyo) guardarPlanes(planes); } });
 }
 
 /* ---- Categoría: movimientos y presupuesto ---- */
@@ -2110,7 +2114,7 @@ function archivarPersona(si) { encolar('guardarPersona', [{ nombre: FORM.nombre,
 function abrirFijo(id) {
   const f = id ? DATA.fijos.find(x => x.id === id) : null;
   FORM = { vista: 'fijo', id: f ? f.id : null, nombre: f ? f.nombre : '', tipo: f ? f.tipo : 'Gasto', monto: f ? String(f.monto) : '', categoria: f ? f.categoria : null,
-           cuenta: f ? f.cuenta : '', aCuenta: f ? (f.aCuenta || '') : '', dia: f && f.dia ? String(f.dia) : '', activo: f ? f.activo !== false : true, err: '' };
+           cuenta: f ? f.cuenta : '', aCuenta: f ? (f.aCuenta || '') : '', dia: f && f.dia ? String(f.dia) : '', semanal: !!f && esSemanal(f), semana: f && esSemanal(f) ? diaSemanaFijo(f) : new Date().getDay(), activo: f ? f.activo !== false : true, err: '' };
   abrirHoja(); pintarHoja(); enfocarTitulo();
 }
 function hojaFijo() {
@@ -2125,8 +2129,11 @@ function hojaFijo() {
   else h += '<div class="fl">Categoría</div><div class="pick" role="group" aria-label="Categoría">' + cats.map(c => '<button class="' + (FORM.categoria === c.nombre ? 'on' : '') + '" aria-pressed="' + (FORM.categoria === c.nombre) + '" ' + al('click', 'setForm', 'categoria', c.nombre) + '>' + emo(ICONO[c.nombre]) + esc(c.nombre) + '</button>').join('') + '</div>';
   h += '<div class="fl">' + (deudaFijo ? '¿De qué cuenta pagas?' : 'Cuenta') + '</div><div class="pick" role="group" aria-label="Cuenta"><button class="' + (!FORM.cuenta ? 'on' : '') + '" aria-pressed="' + (!FORM.cuenta) + '" ' + al('click', 'setForm', 'cuenta', '') + '>Preguntar cada vez</button>' +
     cs.map(c => '<button class="' + (esDeuda(c) ? 'debtacc' : '') + (FORM.cuenta === c.nombre ? ' on' : '') + '" aria-pressed="' + (FORM.cuenta === c.nombre) + '" ' + al('click', 'setForm', 'cuenta', c.nombre) + '>' + esc(c.nombre) + '</button>').join('') + '</div>';
-  h += '<div class="fl"><label for="fDia">Día del mes (opcional)</label></div><input id="fDia" class="inp" inputmode="numeric" placeholder="Ej. 2" value="' + esc(FORM.dia) + '" ' + al('input', 'campoForm', 'dia') + '>';
-  if (FORM.id && FORM.activo) h += '<button class="btn ghost block" style="margin-top:14px" ' + al('click', 'usarFijo', FORM.id) + '>Registrar el de este mes</button>';
+  h += '<div class="fl">¿Cada cuándo?</div><div class="seg" role="group" aria-label="Cada cuándo">' + [['Cada mes', false], ['Cada semana', true]].map(x => '<button class="' + (FORM.semanal === x[1] ? 'on' : '') + '" aria-pressed="' + (FORM.semanal === x[1]) + '" ' + al('click', 'setForm', 'semanal', x[1]) + '>' + x[0] + '</button>').join('') + '</div>';
+  if (FORM.semanal) h += '<div class="dias7" role="group" aria-label="Qué día">' + [1, 2, 3, 4, 5, 6, 0].map(d => '<button class="' + (FORM.semana === d ? 'on' : '') + '" aria-pressed="' + (FORM.semana === d) + '" aria-label="' + NOMBRE_DIA[d] + '" ' + al('click', 'setForm', 'semana', d) + '>' + NOMBRE_DIA[d].slice(0, 3) + '</button>').join('') + '</div>' +
+    '<p class="hint">Puedes registrarlo hasta 3 días antes o después y cuenta para esa semana. Si una semana no lo pagas, no pasa nada.</p>';
+  else h += '<div class="fl"><label for="fDia">Día del mes (opcional)</label></div><input id="fDia" class="inp" inputmode="numeric" placeholder="Ej. 2" value="' + esc(FORM.dia) + '" ' + al('input', 'campoForm', 'dia') + '>';
+  if (FORM.id && FORM.activo) h += '<button class="btn ghost block" style="margin-top:14px" ' + al('click', 'usarFijo', FORM.id) + '>Registrar el de ' + periodoFijo(DATA.fijos.find(x => x.id === FORM.id), hoy()).nombre + '</button>';
   if (FORM.id) h += '<button class="switch" role="switch" aria-checked="' + FORM.activo + '" ' + al('click', 'setForm', 'activo', !FORM.activo) + '><span><b>Activo</b><br><span class="muted">Si lo pausas, no cuenta como comprometido.</span></span><span class="knob" aria-hidden="true"></span></button>';
   if (FORM.err) h += '<div class="note red" style="margin-top:12px" role="alert">' + esc(FORM.err) + '</div>';
   h += '<div class="actbar">' + (FORM.id ? '<button class="btn danger" ' + al('click', 'borrarFijoForm') + '>Eliminar</button>' : '<button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button>') + '<button class="btn" ' + al('click', 'guardarFijoForm') + '>Guardar</button></div>';
@@ -2137,15 +2144,18 @@ function guardarFijoForm() {
   if (!nombre) { FORM.err = 'Ponle nombre.'; return pintarHoja(); }
   if (monto <= 0) { FORM.err = 'Escribe el monto.'; return pintarHoja(); }
   if (FORM.tipo === 'Traspaso' ? !FORM.aCuenta : !FORM.categoria) { FORM.err = FORM.tipo === 'Traspaso' ? 'Elige a qué deuda va el pago.' : 'Elige una categoría.'; return pintarHoja(); }
-  encolar('guardarFijo', [{ id: FORM.id || 'fijo-' + uid(), nombre: nombre, tipo: FORM.tipo, monto: monto, categoria: FORM.tipo === 'Traspaso' ? '' : FORM.categoria, cuenta: FORM.cuenta || '',
-    aCuenta: FORM.tipo === 'Traspaso' ? FORM.aCuenta : '', dia: dia >= 1 && dia <= 31 ? dia : null, activo: FORM.activo }]);
+  const id = FORM.id || 'fijo-' + uid();
+  guardarSemanal(id, FORM.semanal ? FORM.semana : null);
+  encolar('guardarFijo', [{ id, nombre: nombre, tipo: FORM.tipo, monto: monto, categoria: FORM.tipo === 'Traspaso' ? '' : FORM.categoria, cuenta: FORM.cuenta || '',
+    aCuenta: FORM.tipo === 'Traspaso' ? FORM.aCuenta : '', dia: !FORM.semanal && dia >= 1 && dia <= 31 ? dia : null, activo: FORM.activo }]);
   cerrarHoja(); toast('Pago fijo guardado');
 }
 function borrarFijoForm() {
   const f = DATA.fijos.find(x => x.id === FORM.id); if (!f) return cerrarHoja();
-  const copia = Object.assign({}, f);
+  const copia = Object.assign({}, f), ds = diaSemanaFijo(f);
+  guardarSemanal(f.id, null);
   encolar('borrarFijo', [f.id]);
-  cerrarHoja(); toast(f.nombre + ' eliminado', { txt: 'Deshacer', fn: () => encolar('guardarFijo', [copia]) });
+  cerrarHoja(); toast(f.nombre + ' eliminado', { txt: 'Deshacer', fn: () => { guardarSemanal(copia.id, ds); encolar('guardarFijo', [copia]); } });
 }
 
 /* ---- Metas de ahorro ----
@@ -2241,10 +2251,10 @@ function proyeccionMes(mk) {
   // Las mensualidades de compras a meses cuentan en lo que llevas, pero no en tu ritmo diario
   const msi = mesesEnPres(mk);
   const variable = Math.max(0, r.enPres - fijosReg - msi);
-  const pend = fijosPendientes(mk).filter(f => f.tipo === 'Gasto').reduce((t, f) => t + f.monto, 0);
+  const pend = fijosPendientes(mk).filter(f => f.tipo === 'Gasto').reduce((t, f) => t + montoPendiente(f, mk + '-01', conDia(mk, 31)), 0);
   // Los primeros 10 días tu ritmo se mezcla con lo normal en tus meses anteriores (mediana, sin fijos), para que un día raro no dispare la cuenta
   const pm = porMes(movsAnalisis()), prev = Object.keys(pm).filter(k => k < mk && pm[k].gasto > 0).sort().slice(-3).map(k => pm[k].gasto).sort((a, b) => a - b);
-  const fijosMes = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto').reduce((t, f) => t + f.monto, 0);
+  const fijosMes = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto').reduce((t, f) => t + montoAlMes(f), 0);
   const diarioHist = prev.length ? Math.max(0, prev[Math.floor(prev.length / 2)] - fijosMes) / 30.4 : variable / d;
   const peso = Math.min(1, d / 10), diario = peso * (variable / d) + (1 - peso) * diarioHist;
   const restan = D - d;
@@ -2428,7 +2438,7 @@ function hojaAjustes() {
   h += '<div class="fl">Conexión</div><div class="card flat"><div class="muted">' + (DEMO ? 'Estás en modo ejemplo: nada se guarda en tu hoja.' :
     'Conectada a ' + esc(BASE && BASE.hoja ? BASE.hoja : 'tu hoja de Google') + '. Última actualización: ' + haceCuanto(LS.get('fin_ultima', 0)) + '.') + '</div>' +
     (!DEMO ? '<div class="muted" style="margin-top:4px">App v' + VERSION_APP + (NATIVO ? ' (Android)' : '') + ' · Apps Script v' + ver + (ver < 4 ? ' <b class="red">(falta actualizar el código de Apps Script a la v4)</b>' : ' ✓') + '</div>' : '') +
-    '<div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirGuia') + '>Ver guía</button>' + (DEMO ? '<button class="btn sm" ' + al('click', 'salirDemo') + '>Salir del modo ejemplo</button>' : '<button class="btn sm ghost" ' + al('click', 'actualizar', true) + '>Bajar mis datos</button>') +
+    '<div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirGuia') + '>Ver guía</button><button class="btn sm ghost" ' + al('click', 'abrirComo') + '>¿Cómo lo registro?</button>' + (DEMO ? '<button class="btn sm" ' + al('click', 'salirDemo') + '>Salir del modo ejemplo</button>' : '<button class="btn sm ghost" ' + al('click', 'actualizar', true) + '>Bajar mis datos</button>') +
     '<button class="btn sm ghost" ' + al('click', 'buscarVersion') + '>Buscar versión nueva</button>' +
     '<button class="btn sm ghost" ' + al('click', 'cambiarConexion') + '>Cambiar conexión</button>' + (NATIVO && !DEMO ? '<button class="btn sm ghost" ' + al('click', 'copiarLinkApp') + '>Copiar link</button>' : '') + '</div></div>';
   h += '<div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';

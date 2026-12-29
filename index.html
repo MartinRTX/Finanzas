@@ -217,6 +217,14 @@
   .acc .tx { flex: 1; min-width: 0; }
   .aic { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 19px; flex: none; color: #fff; }
   .actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  details.como { border-top: 1px solid var(--line); padding: 0 16px; } details.como:first-child { border-top: 0; }
+  details.como summary { display: flex; align-items: center; gap: 12px; min-height: 52px; font-weight: 600; cursor: pointer; list-style: none; }
+  details.como summary::-webkit-details-marker { display: none; }
+  details.como summary > span { font-size: 19px; } details.como summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 20px; } details.como[open] summary::after { transform: rotate(90deg); }
+  details.como p { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; line-height: 1.45; } details.como p b { color: var(--ink); } details.como .btn { margin-bottom: 14px; }
+  .dias7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+  .dias7 button { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 600; padding: 0; } .dias7 button.on { background: var(--btn); border-color: var(--btn); color: var(--on-btn); }
+  #ligaFijo:empty { display: none; }
   details.arch { margin-top: 12px; }
   details.arch summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 12px 2px; min-height: 44px; }
 
@@ -582,5 +590,6 @@
 <script src="rapido.js"></script>
 <script src="plan.js"></script>
 <script src="automatico.js"></script>
+<script src="fijos.js"></script>
 </body>
 </html>

@@ -384,7 +384,7 @@ const diaEn = (mk, d) => conDia(mk, d === 'fin' ? diasDelMes(mk) : Math.min(+d, 
 // Lo que gastas para vivir al mes: tus presupuestos menos los pagos fijos que ya cuentan aparte
 function vivirMensual() {
   const pres = catsGasto().reduce((s, c) => s + (c.presupuesto || 0), 0);
-  const fijos = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto').reduce((s, f) => s + f.monto, 0);
+  const fijos = DATA.fijos.filter(f => fijoVigente(f) && f.tipo === 'Gasto').reduce((s, f) => s + montoAlMes(f), 0);
   if (pres > 0) return Math.max(0, r2(pres - fijos));
   const desde = sumarDias(hoy(), -60);
   return r2(DATA.movs.filter(m => m.fecha >= desde && m.tipo === 'Gasto' && !m.fijo).reduce((s, m) => s + m.monto, 0) / 2);
@@ -414,12 +414,12 @@ function flujo(hasta, opc) {
     const destino = f.tipo === 'Traspaso' ? DATA.cuentas.find(c => c.nombre === f.aCuenta) : null;
     if (destino && destino.tipo === 'Crédito') return;      // a las tarjetas ya les toca su estado de cuenta
     let tope = destino ? -saldo(destino) : Infinity;
-    const sueldo = f.tipo === 'Ingreso' && !f.dia && (f.categoria === 'Sueldo' || /quincena|nomina|sueldo/i.test(f.nombre));
+    const sueldo = esQuincena(f), semanal = esSemanal(f);
     meses.forEach(mk => {
-      const fechas = sueldo ? q.map(d => diaEn(mk, d)) : [diaEn(mk, f.dia || 1)];
+      const fechas = semanal ? semanasFijo(f, mk + '-01', conDia(mk, 31)) : sueldo ? q.map(d => diaEn(mk, d)) : [diaEn(mk, f.dia || 1)];
       fechas.forEach((fecha, j) => {
         const periodo = sueldo ? (j === 0 ? [mk + '-01', mk + '-15'] : [mk + '-16', mk + '-' + diasDelMes(mk)]) : [mk + '-01', mk + '-' + diasDelMes(mk)];
-        if (usadoEn(f, periodo[0], periodo[1])) return;
+        if (!semanal && usadoEn(f, periodo[0], periodo[1])) return;
         if (sueldo && DATA.movs.some(m => m.tipo === 'Ingreso' && m.categoria === 'Sueldo' && m.fecha >= periodo[0] && m.fecha <= periodo[1])) return;
         if (fecha < hoyK) fecha = hoyK;       // ya pasó su día y no lo registras: cuenta como pendiente hoy
         let monto = f.monto;

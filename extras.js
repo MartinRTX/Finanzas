@@ -504,11 +504,10 @@ function eventosProximos(dias) {
     const ci = c.tipo === 'Crédito' ? cicloTarjeta(c, hoy()) : null;
     if (ci) add(ci.corte, '✂️', 'Corta ' + c.nombre, null, 'tr', al('click', 'abrirDetalle', c.nombre));
   });
-  const usados = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === mk).map(m => m.fijo));
-  DATA.fijos.filter(f => fijoVigente(f) && f.dia).forEach(f => {
-    for (let k = 0; k < 2; k++) {
-      const mes = mesSig(mk, k), fecha = conDia(mes, f.dia);
-      if (k === 0 && usados.has(f.id)) continue;
+  DATA.fijos.filter(f => fijoVigente(f) && (f.dia || esSemanal(f))).forEach(f => {
+    // De los semanales solo sale el que sigue, para no llenar la lista
+    const fechas = esSemanal(f) ? semanasFijo(f, hoy(), lim).slice(0, 1) : [0, 1].map(k => conDia(mesSig(mk, k), f.dia)).filter((x, k) => k || !movFijo(f, x));
+    for (const fecha of fechas) {
       add(fecha, f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : emo(ICONO[f.categoria]).replace(/<[^>]+>/g, '').trim() || '📌', f.nombre, f.monto, f.tipo === 'Ingreso' ? 'in' : 'out', al('click', 'usarFijo', f.id));
     }
   });
@@ -669,7 +668,7 @@ function tarjetaDetectados() {
   if (!ds.length) return '';
   return '<h2>Detecté en tus notificaciones<button class="more" ' + al('click', 'descartarDetectados') + '>Descartar todo</button></h2><div class="list" style="margin-bottom:12px">' + ds.slice().reverse().slice(0, 4).map(d =>
     '<div class="mv"><span class="ic" aria-hidden="true">🔔</span><span class="tx"><div class="d1">' + esc(d.comercio || d.banco) + '</div><div class="d2">' + esc(d.banco) + ' · ' + haceCuanto(d.cuando) +
-    (d.monto > 0 && yaRegistrado(d.tipo === 'Ingreso' || d.tipo === 'Reembolso' ? d.tipo : 'Gasto', d.monto, claveDia(new Date(d.cuando))) ? ' · <b>parece que ya lo registraste</b>' : '') + (d.otraMoneda ? ' · otra moneda' : '') + '</div></span>' +
+    (d.monto > 0 && yaRegistrado(d.tipo === 'Ingreso' || d.tipo === 'Reembolso' ? d.tipo : 'Gasto', d.monto, claveDia(new Date(d.cuando)), d.cuenta) ? ' · <b>parece que ya lo registraste</b>' : '') + (d.otraMoneda ? ' · otra moneda' : '') + '</div></span>' +
     '<span class="m num' + (d.tipo === 'Gasto' ? '' : ' in') + '">' + (d.monto > 0 ? (d.tipo === 'Gasto' ? '−' : '+') + money(d.monto) : '¿?') + '</span></div>' +
     '<div class="det-acc"><button class="btn sm" ' + al('click', 'registrarDetectado', d.id) + '>Registrar</button><button class="btn sm ghost" ' + al('click', 'descartarDetectado', d.id) + '>No es gasto</button></div>').join('') + '</div>' +
     (ds.length > 4 ? '<p class="hint" style="margin-top:-6px">Y ' + (ds.length - 4) + ' más.</p>' : '');
