@@ -32,7 +32,8 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
 
 - `index.html` (estilos y esqueleto), `app.js` (núcleo), `extras.js` (módulos v6), `rapido.js` (registro rápido y voz),
   `plan.js` (v8: pagos programados, promesas de pago, Cuadrar todo y ¿Cómo voy a quedar?),
-  `automatico.js` (v9: rendimientos estimados y pagos únicos programados que se registran solos al abrir la app).
+  `automatico.js` (v9: rendimientos estimados y pagos únicos programados que se registran solos al abrir la app),
+  `fijos.js` (v10.4: pagos fijos semanales, reconocer pagos fijos, avisos de repetidos, lo borrado y la guía "¿Cómo lo registro?").
 - Botones: **nunca** `onclick="…"` ni otro atributo `on*` (la CSP es `script-src 'self'` y los bloquea). Se escribe
   `al('click', 'nombreFuncion', arg1, …)` (también `input`, `change`, `keydown`, `focus`, `mousedown`); la función debe ser
   una `function` global, recibe los argumentos (JSON) con `this` = el elemento y `EVENTO` = el evento. `tema.js` va aparte
@@ -60,6 +61,10 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
 - Config de `automatico.js`: `Rendimientos` ({ cuenta: [{ desde, tasa, tope, tasa2 }] }, se registran solos cada 7 días con
   `fijo = "rend:<hasta>"`) y `Pagos únicos` (se registran en su fecha con `fijo = "unico:<id>"` o `"unico:<id>:f"` si no
   cuentan en el presupuesto; pueden pausar un pago fijo).
+- Config de `fijos.js`: `Fijos semanales` ({ idFijo: día, 0 = domingo }) y `Automáticos borrados` (marcas `auto:…|cuenta` y `rend:fecha|cuenta`
+  que no se vuelven a registrar). Para saber si un pago fijo ya se registró usar `movFijo(f, fecha)` (por semana, quincena o mes), no comparar el mes a mano;
+  para sumar lo que falta, `montoPendiente` / `montoAlMes`. `fijoDe(mov)` liga solo si es seguro (nombre + monto parecido, o todo lo demás igual) y si duda pregunta.
+  `avisoRepetido(mov)` frena el primer intento en el formulario, la barra y los favoritos; el segundo guarda.
 - `sw.js`: al publicar cambios de la app, subir `VERSION` (y `VERSION_APP` en `app.js`) para que los celulares actualicen.
   La app busca versión al abrir, al volver a ella (`revisarVersion`, cada 5 min) y en Ajustes → "Buscar versión nueva"; se recarga sola salvo que haya una hoja abierta o algo escrito.
 - `apk/`: cascarón Capacitor; `apk/native/java` (plugin, widgets, notificaciones, lector), `apk/res` (íconos y layouts),

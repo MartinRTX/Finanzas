@@ -24,9 +24,9 @@ function interesDia(s, t) {
 }
 const textoTasa = t => t.tasa + '%' + (t.tope ? ' hasta ' + money(t.tope, true) + (t.tasa2 ? ', ' + t.tasa2 + '% lo demás' : ', lo demás no gana') : '');
 const catRend = () => (catsIngreso().find(c => c.nombre === 'Rendimientos') || {}).nombre;
-// Fecha del último depósito de rendimientos registrado en la cuenta
+// Fecha del último depósito de rendimientos registrado en la cuenta (o de uno que borraste, para no volver a registrarlo)
 function ultimoRend(c) {
-  return DATA.movs.filter(m => m.cuenta === c.nombre && m.tipo === 'Ingreso' && m.categoria === 'Rendimientos').reduce((a, m) => (m.fecha > a ? m.fecha : a), '');
+  return DATA.movs.filter(m => m.cuenta === c.nombre && m.tipo === 'Ingreso' && m.categoria === 'Rendimientos').reduce((a, m) => (m.fecha > a ? m.fecha : a), rendBorrado(c.nombre));
 }
 // Lo que ganaste y todavía no registras: desde el día del último depósito hasta ayer (lo deposita hoy)
 function rendPendiente(c) {

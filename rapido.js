@@ -185,9 +185,9 @@ function entenderVarias(texto, base) {
   return lista;
 }
 function movDeLinea(e, extra) {
-  return Object.assign({ id: uid(), fecha: e.fecha, tipo: e.tipo, monto: e.monto, cuenta: e.cuenta, aCuenta: e.tipo === 'Traspaso' ? e.aCuenta : '',
+  return ligarFijo(Object.assign({ id: uid(), fecha: e.fecha, tipo: e.tipo, monto: e.monto, cuenta: e.cuenta, aCuenta: e.tipo === 'Traspaso' ? e.aCuenta : '',
     categoria: e.tipo === 'Traspaso' || esPersonaTipo(e.tipo) ? '' : e.categoria, desc: e.desc || '', registrado: Date.now(),
-    persona: esPersonaTipo(e.tipo) ? e.persona : '', fijo: '', meses: e.meses || null, ticket: '' }, extra || {});
+    persona: esPersonaTipo(e.tipo) ? e.persona : '', fijo: '', meses: e.meses || null, ticket: '' }, extra || {}));
 }
 function resumenLinea(e) {
   if (!e) return '';
@@ -214,6 +214,7 @@ function barraRapida() {
 const ICON_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const ICON_REP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/></svg>';
+const ICON_DUDA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 8.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3"/><path d="M12 18h.01"/></svg>';
 const ICON_ENVIAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 function htmlPreview(l) {
   if (!l || !l.length) return '';
@@ -236,6 +237,7 @@ function enviarRapido() {
   const listos = l.filter(e => e.ok), faltan = l.filter(e => !e.ok);
   if (!listos.length) return editarRapido(l.indexOf(faltan[0]));
   const ms = listos.map((e, i) => movDeLinea(e, { registrado: Date.now() + i }));
+  if (frenarRepetido('barra:' + RAPIDO_TXT, ms)) return;
   ms.forEach(m => { encolar('guardarMov', [m], true); LS.set('fin_ult_cuenta_' + m.tipo, m.cuenta); });
   RAPIDO_TXT = faltan.map(e => e.texto).join(', '); vibrar(15); pintar();
   const m = ms[0], undo = { txt: 'Deshacer', fn: () => { ms.forEach(x => encolar('borrarMov', [x.id], true)); pintar(); } };
@@ -246,7 +248,7 @@ function enviarRapido() {
 /* ===================== Favoritos: tus gastos frecuentes en un toque ===================== */
 function favoritos() {
   const desde = sumarDias(hoy(), -120), g = {};
-  DATA.movs.filter(m => m.tipo === 'Gasto' && m.fecha >= desde && (m.desc || '').trim() && !m.fijo && !esMSI(m) && !fueraDePresupuesto(m.categoria)).forEach(m => {
+  DATA.movs.filter(m => m.tipo === 'Gasto' && m.fecha >= desde && (m.desc || '').trim() && (!m.fijo || DATA.fijos.some(f => f.id === m.fijo && esSemanal(f))) && !esMSI(m) && !fueraDePresupuesto(m.categoria)).forEach(m => {
     const k = normalizarDesc(m.desc) + '|' + m.categoria;
     const x = g[k] || (g[k] = { desc: m.desc.trim(), cat: m.categoria, cuentas: {}, montos: {}, n: 0, ult: '' });
     x.n++; if (m.fecha >= x.ult) x.ult = m.fecha; x.cuentas[m.cuenta] = (x.cuentas[m.cuenta] || 0) + 1; x.montos[m.monto] = (x.montos[m.monto] || 0) + 1;
@@ -270,6 +272,7 @@ function usarFavorito(i, fav) {
   const f = fav || favoritos()[i]; if (!f) return;
   if (!f.monto) return abrirRegistro({ tipo: 'Gasto', desc: f.desc, categoria: f.cat, cuenta: f.cuenta });
   const m = movDeLinea({ tipo: 'Gasto', monto: f.monto, fecha: hoy(), cuenta: f.cuenta, categoria: f.cat, desc: f.desc });
+  if (frenarRepetido('fav:' + f.desc + f.monto, [m])) return;
   encolar('guardarMov', [m]); vibrar(15);
   toast(f.desc + ' ' + money(f.monto) + ' guardado', { txt: 'Deshacer', fn: () => encolar('borrarMov', [m.id]) });
 }
@@ -388,12 +391,17 @@ async function revisarRapidos() {
     if (/^__descartar__:/.test(t)) { descartarDetectadoSilencioso(t.slice(13)); return; }
     if (/^__confirmar__:/.test(t)) { const d = det.find(y => y.id === t.slice(13)); if (d && registrarDetectadoSolo(d)) hechos++; return; }
     if (/^__fav__:/.test(t)) {
-      try { const f = JSON.parse(t.slice(8)); encolar('guardarMov', [movDeLinea({ tipo: 'Gasto', monto: f.m, fecha: base, cuenta: f.cu, categoria: f.c, desc: f.d })], true); hechos++; } catch (e) { /* favorito viejo */ }
+      try {
+        const f = JSON.parse(t.slice(8)), m = movDeLinea({ tipo: 'Gasto', monto: f.m, fecha: base, cuenta: f.cu, categoria: f.c, desc: f.d });
+        // Si parece repetido no se guarda solo: queda en Inicio para que tú decidas
+        if (avisoRepetido(m)) { det.push({ id: x.id, banco: 'Anotado', texto: f.d, cuando: x.cuando, monto: f.m, comercio: f.d, tipo: 'Gasto', cuenta: f.cu }); revisar++; }
+        else { encolar('guardarMov', [m], true); hechos++; }
+      } catch (e) { /* favorito viejo */ }
       return;
     }
     const l = entenderVarias(t, base), e = l[0];
     if (l.length > 1 && l.every(y => y.ok)) { l.forEach((y, i) => encolar('guardarMov', [movDeLinea(y, { registrado: (x.cuando || Date.now()) + i })], true)); hechos += l.length; }
-    else if (e && e.ok && l.length === 1) { encolar('guardarMov', [movDeLinea(e, { registrado: x.cuando || Date.now() })], true); hechos++; }
+    else if (e && e.ok && l.length === 1 && !avisoRepetido(movDeLinea(e))) { encolar('guardarMov', [movDeLinea(e, { registrado: x.cuando || Date.now() })], true); hechos++; }
     else { det.push({ id: x.id, banco: 'Anotado', texto: t, cuando: x.cuando, monto: e && e.monto || 0, comercio: t, tipo: e ? e.tipo : 'Gasto', cuenta: e ? e.cuenta : null, linea: t }); revisar++; }
   });
   LS.set('fin_detectados', det.slice(-40));
@@ -403,8 +411,9 @@ async function revisarRapidos() {
 // Compras detectadas que confirmaste con "Registrar" en la notificación: se guardan solas
 // ¿Ya registraste algo igual? Mismo tipo y monto, con un día de diferencia como máximo (en cualquier cuenta,
 // porque la tarjeta que adivina la notificación puede no ser la que elegiste tú)
-function yaRegistrado(tipo, monto, fecha) {
-  return DATA.movs.find(m => m.tipo === tipo && Math.abs(m.monto - monto) < 0.01 && Math.abs(difDias(m.fecha, fecha)) <= 1) || null;
+function yaRegistrado(tipo, monto, fecha, cuenta) {
+  const r = movIgual({ id: '', tipo, monto, fecha, cuenta: cuenta || '', persona: '' }, true);
+  return r && r.x;
 }
 function registrarDetectadoSolo(d) {
   const tipo = d.tipo === 'Ingreso' || d.tipo === 'Reembolso' ? d.tipo : 'Gasto';
@@ -412,7 +421,7 @@ function registrarDetectadoSolo(d) {
   const categoria = adivinarCategoria(d.comercio, tipo === 'Ingreso' ? 'Ingreso' : 'Gasto');
   if (!(d.monto > 0) || !cuenta || !categoria || d.otraMoneda) return false;
   // Si parece que ya lo registraste a mano, no se guarda otra vez: se queda en Inicio para que tú decidas
-  if (yaRegistrado(tipo, d.monto, claveDia(new Date(d.cuando)))) return false;
+  if (yaRegistrado(tipo, d.monto, claveDia(new Date(d.cuando)), d.cuenta)) return false;
   encolar('guardarMov', [movDeLinea({ tipo, monto: d.monto, fecha: claveDia(new Date(d.cuando)), cuenta, categoria, desc: d.comercio })], true);
   quitarDetectado(d.id);
   return true;
