@@ -61,6 +61,7 @@ y APK de Android (Capacitor) que carga esa misma página. Los datos viven en una
   `fijo = "rend:<hasta>"`) y `Pagos únicos` (se registran en su fecha con `fijo = "unico:<id>"` o `"unico:<id>:f"` si no
   cuentan en el presupuesto; pueden pausar un pago fijo).
 - `sw.js`: al publicar cambios de la app, subir `VERSION` (y `VERSION_APP` en `app.js`) para que los celulares actualicen.
+  La app busca versión al abrir, al volver a ella (`revisarVersion`, cada 5 min) y en Ajustes → "Buscar versión nueva"; se recarga sola salvo que haya una hoja abierta o algo escrito.
 - `apk/`: cascarón Capacitor; `apk/native/java` (plugin, widgets, notificaciones, lector), `apk/res` (íconos y layouts),
   `apk/native/manifest-application.xml` (lo que se inserta en el manifiesto; el bloque `<!--LECTOR-->` se quita en la variante ligera).
 - Comentarios, textos y nombres en español, con el mismo estilo del código que ya existe.

@@ -655,6 +655,12 @@ async function rediseno(b, base) {
   r = await p.evaluate(() => { irA('Movimientos'); const s = document.getElementById('sync'), cabe = (t, c) => { s.className = 'sync' + c; s.textContent = t; return s.scrollWidth <= s.clientWidth; }; const x = [cabe('✓ Al día', ''), cabe('12 sin subir', ' pend')]; pintarSync(); return x; });
   ok(r.every(Boolean), 'junto al título más largo se lee si estás al día o cuánto falta por subir', r);
   await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => irA('Inicio'));
+  r = await p.evaluate(async () => {
+    let n = 0; const antes = REG_SW, vuelve = () => document.dispatchEvent(new Event('visibilitychange')); REG_SW = { update: () => { n++; return Promise.resolve(); } };
+    REVISADA = 0; vuelve(); const a = n; vuelve(); const b = n; await buscarVersion(); const c = n, t = document.getElementById('toast') ? document.getElementById('toast').textContent : document.querySelector('.toast').textContent;
+    REG_SW = antes; return { a, b, c, t };
+  });
+  ok(r.a === 1 && r.b === 1 && r.c === 2 && /última versión/.test(r.t), 'al volver a la app busca versión nueva (cada 5 minutos) y también con el botón de Ajustes', r);
   // Gráfica: dedo, teclado y puntos dentro del dibujo
   await p.locator('#fg-inicio').scrollIntoViewIfNeeded();
   const caja = await p.locator('#fg-inicio').boundingBox(), antes = await p.innerText('#fgl-inicio');
