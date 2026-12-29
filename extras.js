@@ -596,7 +596,7 @@ function enviarWidget() {
   const g = DATA.cuentas.find(c => c.nombre === cuentaGastos()), ci = g && cicloTarjeta(g, hoy()), ps = g && pagoSinIntereses(g);
   nativo('Finanzas', 'actualizarWidget', {
     etiqueta: queda >= 0 ? 'Te quedan esta quincena' : 'Te pasaste esta quincena',
-    monto: oculto ? '$ ••••' : money(Math.abs(queda), true), rojo: queda < 0,
+    monto: oculto ? '$ ••••' : money(Math.abs(queda), true),
     sub: ci ? g.nombre + ': compra hoy, pagas el ' + fechaCorta(ci.pago) + ' (' + ci.dias + ' días)' : '',
     sub2: ps && ps.falta > 0.5 ? 'Paga ' + (oculto ? '••••' : money(ps.falta, true)) + ' antes del ' + fechaCorta(ps.limite) : (racha() ? '🔥 ' + racha() + ' días registrando' : ''),
     favs: JSON.stringify(favoritosWidget()),

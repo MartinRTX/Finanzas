@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget de Finanzas: fondo verde oscuro, lo que te queda de la quincena y botones + y 📷 -->
+<!-- Widget de Finanzas: fondo negro, logo, lo que te queda de la quincena y botones + y 📷 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_raiz"
     android:layout_width="match_parent"
@@ -14,8 +14,11 @@
         android:layout_marginEnd="64dp"
         android:orientation="vertical">
 
-        <TextView android:id="@+id/w_etiqueta" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#CCFFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:layout_marginEnd="6dp" android:src="@drawable/logo" android:contentDescription="Finanzas" />
+            <TextView android:id="@+id/w_etiqueta" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#CCFFFFFF" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
         <TextView android:id="@+id/w_monto" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/w_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -32,7 +35,7 @@
 
         <TextView android:id="@+id/w_mas" android:layout_width="52dp" android:layout_height="52dp"
             android:background="@drawable/widget_boton" android:gravity="center" android:text="+"
-            android:textColor="#04120C" android:textSize="30sp" android:textStyle="bold" android:contentDescription="Registrar gasto" />
+            android:textColor="#000000" android:textSize="30sp" android:textStyle="bold" android:contentDescription="Registrar gasto" />
         <TextView android:id="@+id/w_foto" android:layout_width="52dp" android:layout_height="36dp" android:layout_marginTop="8dp"
             android:background="@drawable/widget_boton2" android:gravity="center" android:text="Ticket"
             android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:contentDescription="Foto del ticket" />
