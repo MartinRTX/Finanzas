@@ -650,13 +650,13 @@ async function repetidos(b, base) {
   // Semanales: se cuentan por semana y las viejas se dan por saltadas
   r = await p.evaluate(() => {
     const ds = diaDeSemana(hoy()), id = 'fijo-apoyo';
-    encolar('guardarFijo', [{ id, nombre: 'Apoyo casa', tipo: 'Gasto', monto: 330, categoria: 'Familia y casa', cuenta: 'Revolut', aCuenta: '', dia: null, activo: true }], true); guardarSemanal(id, ds);
-    const f = DATA.fijos.find(x => x.id === id), v0 = vivirMensual(), l = semanasFijo(f, sumarDias(hoy(), -30), sumarDias(hoy(), 20));
+    encolar('guardarFijo', [{ id, nombre: 'Apoyo casa', tipo: 'Gasto', monto: 330, categoria: 'Familia y casa', cuenta: 'Revolut', aCuenta: '', dia: null, activo: true }], true); guardarCuando(id, { semana: ds });
+    const f = DATA.fijos.find(x => x.id === id), v0 = vivirMensual(), l = faltanFijo(f, sumarDias(hoy(), -30), sumarDias(hoy(), 20));
     const m = { id: uid(), fecha: sumarDias(hoy(), -2), tipo: 'Gasto', monto: 330, cuenta: 'Revolut', aCuenta: '', categoria: 'Familia y casa', desc: 'Para la casa', registrado: Date.now(), persona: '', fijo: '', meses: null };
     const x = fijoDe(m), otraCuenta = fijoDe(Object.assign({}, m, { cuenta: 'BBVA Oro', desc: 'Mandado' }));
     encolar('guardarMov', [ligarFijo(m)], true);
     const ev = eventosProximos(30).filter(e => e.t === 'Apoyo casa'), fl = flujo(sumarDias(hoy(), 20)).ev || [];
-    return { n: l.length, primero: l[0] === hoy(), x: x && x.seguro, otra: otraCuenta && otraCuenta.seguro, despues: semanasFijo(f, hoy(), sumarDias(hoy(), 20)).length, hecho: !!movFijo(f, hoy()), ev: ev.length, evF: ev[0] && ev[0].fecha === sumarDias(hoy(), 7), flujo: fl.filter(e => e.t === 'Apoyo casa').length, mes: montoAlMes(f) };
+    return { n: l.length, primero: l[0] === hoy(), x: x && x.seguro, otra: otraCuenta && otraCuenta.seguro, despues: faltanFijo(f, hoy(), sumarDias(hoy(), 20)).length, hecho: !!movFijo(f, hoy()), ev: ev.length, evF: ev[0] && ev[0].fecha === sumarDias(hoy(), 7), flujo: fl.filter(e => e.t === 'Apoyo casa').length, mes: montoAlMes(f) };
   });
   ok(r.n === 3 && r.primero && r.despues === 2 && r.hecho && r.ev === 1 && r.evF && r.mes === 1430 && r.flujo === 2, 'pago fijo semanal: sale cada semana, se cubre con 3 días de margen y cuenta en el pronóstico', r);
   ok(r.x === true && !r.otra, 'lo semanal se reconoce por monto, categoría y cuenta; con otra cuenta no se liga solo', r);
@@ -697,11 +697,36 @@ async function repetidos(b, base) {
   });
   ok(r.n === 12 && r.msi && r.tr && r.vuelve && r.dd, '"¿Cómo lo registro?" abre el formulario correcto sin perder lo escrito', r);
   // El formulario del pago fijo guarda y quita lo semanal
-  r = await p.evaluate(() => {
-    FORM = null; abrirFijo('fijo-apoyo'); const html = $('sheet').innerHTML; FORM.semana = 1; guardarFijoForm(); const a = diaSemanaFijo({ id: 'fijo-apoyo' });
-    abrirFijo('fijo-apoyo'); FORM.semanal = false; FORM.dia = '5'; guardarFijoForm(); return { dias: /class="dias7"/.test(html), a, b: diaSemanaFijo({ id: 'fijo-apoyo' }), dia: DATA.fijos.find(f => f.id === 'fijo-apoyo').dia };
+  r = await p.evaluate(async () => {
+    const pausa = () => new Promise(x => setTimeout(x, 350));
+    FORM = null; abrirFijo('fijo-apoyo'); const html = $('sheet').innerHTML; FORM.semana = 1; guardarFijoForm(); await pausa(); const a = diaSemanaFijo({ id: 'fijo-apoyo' });
+    abrirFijo('fijo-apoyo'); FORM.cada = 'mes'; FORM.dia = '5'; guardarFijoForm(); await pausa(); return { dias: /class="dias7"/.test(html), a, b: diaSemanaFijo({ id: 'fijo-apoyo' }), dia: DATA.fijos.find(f => f.id === 'fijo-apoyo').dia };
   });
   ok(r.dias && r.a === 1 && r.b === null && r.dia === 5, 'en el pago fijo eliges cada mes o cada semana', r);
+  // Quincena y adelanto por día inhábil, solo en los pagos que lo piden
+  r = await p.evaluate(() => {
+    const f = o => { const x = Object.assign({ id: 'fq', nombre: 'Nomina', tipo: 'Ingreso', monto: 5000, categoria: 'Otro ingreso', cuenta: 'BBVA Débito', aCuenta: '', dia: null, activo: true }, o); encolar('guardarFijo', [x], true); return DATA.fijos.find(y => y.id === x.id); };
+    guardarCuando('fq', { quincena: [15, 31], habil: true }); const q = f({}), t = (x, a, b) => tocaFijo(x, a, b).join();
+    const adelanta = t(q, '2026-10-01', '2027-02-28'), per = [periodoFijo(q, '2027-01-29').hasta, periodoFijo(q, '2027-02-02').desde];
+    guardarCuando('fq', { quincena: [15, 31] }); const igual = t(q, '2027-01-01', '2027-01-31');
+    guardarCuando('fq', { habil: true }); const m = f({ dia: 1, tipo: 'Gasto', categoria: 'Otros' }), mes = t(m, '2026-12-15', '2027-02-10'), pm = periodoFijo(m, '2026-12-31'), pn = periodoFijo(m, '2026-12-30');
+    const fest = ['2027-02-01', '2027-03-15', '2027-03-25', '2027-03-26', '2027-11-15', '2028-04-13'].every(esFestivo) && !['2027-02-02', '2027-03-24', '2027-02-08', '2027-07-01'].some(esFestivo);
+    guardarCuando('fq', {}); encolar('borrarFijo', ['fq'], true); return { adelanta, igual, per, mes, pm, pn, fest };
+  });
+  ok(r.adelanta === '2026-10-15,2026-10-30,2026-11-13,2026-11-30,2026-12-15,2026-12-31,2027-01-15,2027-01-29,2027-02-15,2027-02-26' && r.igual === '2027-01-15,2027-01-31', 'la quincena se adelanta al día hábil solo si lo pides', r);
+  ok(r.mes === '2026-12-31,2027-01-29' && r.pm.desde === '2026-12-31' && r.pm.hasta === '2027-01-28' && r.pn.hasta === '2026-12-30' && r.per[0] === '2027-02-01' && r.per[1] === '2027-02-02' && r.fest, 'un pago del día 1 adelantado al 31 cuenta para el mes que sigue; días festivos', r);
+  // Agregar el sueldo quincenal desde el formulario, y que cuente dos veces al mes en el pronóstico sin duplicarse
+  r = await p.evaluate(async () => {
+    const pausa = () => new Promise(x => setTimeout(x, 350));
+    DATA.movs = DATA.movs.filter(m => m.categoria !== 'Sueldo'); encolar('borrarFijo', ['fijo-quincena'], true); abrirFijo(); Object.assign(FORM, { tipo: 'Ingreso', nombre: 'Mi sueldo', monto: '5000', categoria: 'Sueldo', cuenta: 'BBVA Débito' });
+    setForm('cada', 'quincena'); const n0 = $('proxFijo').textContent; $('fQ2').value = '40'; $('fQ2').dispatchEvent(new Event('input', { bubbles: true })); guardarFijoForm(); const err = FORM && FORM.err;
+    FORM.q2 = '31'; setForm('habil', true); guardarFijoForm(); await pausa(); const f = DATA.fijos.find(x => x.nombre === 'Mi sueldo'), hasta = sumarDias(hoy(), 60);
+    const ev = flujo(hasta).ev.filter(e => e.t === 'Mi sueldo').map(e => e.fecha), debe = faltanFijo(f, hoy(), hasta), prox = eventosProximos(30).filter(e => e.t === 'Mi sueldo').length;
+    abrirFijo(f.id); const abre = [FORM.cada, FORM.q1, FORM.q2, FORM.habil]; borrarFijoForm(); const quedo = JSON.stringify([DATA.config['Fijos quincenales'], DATA.config['Fijos en día hábil']]); document.querySelector('.toast button').click();
+    return { n0, err, ev, debe, habiles: debe.every(k => diaHabil(k) === k), prox, abre, quedo, vuelve: esQuincena(DATA.fijos.find(x => x.id === f.id)) && enDiaHabil(f), cuando: textoCuando(f) };
+  });
+  ok(/Las que siguen/.test(r.n0) && /dos días/.test(r.err) && r.cuando === 'Días 15 y último' && r.abre.join() === 'quincena,15,31,true' && !/fijo-/.test(r.quedo) && r.vuelve, 'el formulario guarda la quincena, la valida y Deshacer la recupera', r);
+  ok(r.ev.length >= 3 && r.debe.every(k => r.ev.includes(k)) && r.ev.length - r.debe.length <= 1 && r.habiles && r.prox >= 1, 'el sueldo sale cada quincena en el pronóstico y en Próximos', r);
   ok(p.errores.length === 0, 'repetidos sin errores', p.errores);
   await p.context().close();
 }

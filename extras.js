@@ -495,7 +495,7 @@ function tarjetaResumenListo() {
 
 /* ===================== Próximos pagos ===================== */
 function eventosProximos(dias) {
-  const lim = sumarDias(hoy(), dias), ev = [], mk = hoy().slice(0, 7);
+  const lim = sumarDias(hoy(), dias), ev = [];
   const add = (fecha, ic, t, monto, cls, accion) => { if (fecha && fecha >= hoy() && fecha <= lim) ev.push({ fecha, ic, t, monto, cls, accion }); };
   activas().filter(esDeuda).forEach(c => {
     const ps = c.tipo === 'Crédito' ? pagoSinIntereses(c) : null;
@@ -504,9 +504,9 @@ function eventosProximos(dias) {
     const ci = c.tipo === 'Crédito' ? cicloTarjeta(c, hoy()) : null;
     if (ci) add(ci.corte, '✂️', 'Corta ' + c.nombre, null, 'tr', al('click', 'abrirDetalle', c.nombre));
   });
-  DATA.fijos.filter(f => fijoVigente(f) && (f.dia || esSemanal(f))).forEach(f => {
+  DATA.fijos.filter(f => fijoVigente(f) && (f.dia || variasAlMes(f))).forEach(f => {
     // De los semanales solo sale el que sigue, para no llenar la lista
-    const fechas = esSemanal(f) ? semanasFijo(f, hoy(), lim).slice(0, 1) : [0, 1].map(k => conDia(mesSig(mk, k), f.dia)).filter((x, k) => k || !movFijo(f, x));
+    const fechas = faltanFijo(f, hoy(), lim).slice(0, esSemanal(f) ? 1 : 9);
     for (const fecha of fechas) {
       add(fecha, f.tipo === 'Ingreso' ? '💰' : f.tipo === 'Traspaso' ? '🏦' : emo(ICONO[f.categoria]).replace(/<[^>]+>/g, '').trim() || '📌', f.nombre, f.monto, f.tipo === 'Ingreso' ? 'in' : 'out', al('click', 'usarFijo', f.id));
     }
