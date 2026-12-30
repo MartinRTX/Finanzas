@@ -193,7 +193,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '10.5';
+const VERSION_APP = '10.6';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -1174,6 +1174,7 @@ function vistaPresupuesto() {
   }).join('') + '</div><p class="hint">Toca uno para editarlo.</p>' : '<div class="list"><div class="empty">Sin pagos fijos. Agrega Spotify, seguros o tu quincena para registrarlos con un toque.</div></div>';
   const inactivos = DATA.fijos.filter(f => !fijoVigente(f));
   if (typeof htmlPagosUnicos === 'function') h += htmlPagosUnicos();
+  h += '<button class="btn ghost block" style="margin:12px 0" ' + al('click', 'abrirProgramado') + '>Ver y editar todo lo programado</button>';
   if (inactivos.length) h += '<details class="arch"><summary>Pausados o terminados (' + inactivos.length + ')</summary><div class="list">' + inactivos.map(f => '<div class="acc"><div class="tx"><span class="t1">' + esc(f.nombre) + '</span> <span class="muted">' + money(f.monto) + '</span><div class="actions"><button class="btn sm ghost" ' + al('click', 'abrirFijo', f.id) + '>Editar</button></div></div></div>').join('') + '</div></details>';
   return h;
 }
@@ -1470,7 +1471,7 @@ function pintarHoja() {
   if (!FORM) return;
   const f = { mov: hojaMov, cat: hojaCategoria, cuadrar: hojaCuadrar, cuenta: hojaCuenta, nuevaCuenta: hojaNuevaCuenta, persona: hojaPersona,
               nuevaPersona: hojaNuevaPersona, fijo: hojaFijo, plan: hojaPlan, detalle: hojaDetalle, guia: hojaGuia, ajustes: hojaAjustes, meta: hojaMeta, catMes: hojaCatMes, ticket: hojaTicket, importar: hojaImportar, proximos: hojaProximos, alcanza: hojaAlcanza,
-              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado, como: hojaComo,
+              planPago: hojaPlanPago, promesa: hojaPromesa, cuadrarTodo: hojaCuadrarTodo, flujo: hojaFlujo, ingresoEsperado: hojaIngresoEsperado, como: hojaComo, programado: hojaProgramado,
               rendimiento: hojaRendimiento, pagoUnico: hojaPagoUnico }[FORM.vista];
   const a = document.activeElement, foco = a && a.id, sel = a && a.selectionStart, top = $('sheet').scrollTop;
   $('sheet').innerHTML = '<div class="grabzone" id="grab"><div class="grab"></div></div>' + f();
@@ -1753,9 +1754,11 @@ function textoCalc(v) {
   return '';
 }
 /* ---- Compra a meses sin intereses ---- */
+function otrosMeses() { const n = parseInt(this.value, 10); if (n >= 2 && n <= 48) setForm('meses', n); else if (this.value.trim()) { this.value = ''; toast('Pon de 2 a 48 meses'); } }
 function htmlMSI(c, monto) {
   let h = '<p class="hint">Tu deuda sube completa, pero a cada estado de cuenta solo entra una mensualidad.</p>' +
-    '<div class="fl">¿A cuántos meses?</div><div class="pick" role="group" aria-label="Meses">' + PLAZOS_MSI.map(n => '<button class="' + (FORM.meses === n ? 'on' : '') + '" aria-pressed="' + (FORM.meses === n) + '" ' + al('click', 'setForm', 'meses', n) + '>' + n + '</button>').join('') + '</div>';
+    '<div class="fl">¿A cuántos meses?</div><div class="pick" role="group" aria-label="Meses">' + PLAZOS_MSI.map(n => '<button class="' + (FORM.meses === n ? 'on' : '') + '" aria-pressed="' + (FORM.meses === n) + '" ' + al('click', 'setForm', 'meses', n) + '>' + n + '</button>').join('') +
+      '<input id="fMeses" class="inp otro' + (FORM.meses && PLAZOS_MSI.indexOf(FORM.meses) < 0 ? ' on' : '') + '" inputmode="numeric" maxlength="2" placeholder="Otro" aria-label="Otro número de meses" value="' + (FORM.meses && PLAZOS_MSI.indexOf(FORM.meses) < 0 ? FORM.meses : '') + '" ' + al('change', 'otrosMeses') + '></div>';
   const ci = cicloTarjeta(c, FORM.fecha);
   if (FORM.meses && monto > 0) h += '<div class="finan" role="note"><span class="finan-ic" aria-hidden="true">🗓️</span><div>Pagarás <b>' + money(monto / FORM.meses) + ' al mes</b> durante ' + FORM.meses + ' meses' +
     (ci ? '. La primera entra al corte del ' + fechaCorta(ci.corte) + ' y la pagas el ' + fechaCorta(ci.pago) + '; la última, hacia ' + mesDeCorte(ci.corte, FORM.meses - 1) + '.' : '.') + '</div></div>';
@@ -2133,7 +2136,7 @@ function hojaFijo() {
   const guardado = FORM.id && DATA.fijos.find(x => x.id === FORM.id);       // al eliminarlo la hoja se pinta una vez más ya sin él
   if (guardado && FORM.activo) h += '<button class="btn ghost block" style="margin-top:14px" ' + al('click', 'usarFijo', FORM.id) + '>Registrar el de ' + periodoFijo(guardado, hoy()).nombre + '</button>';
   if (FORM.id) h += '<button class="switch" role="switch" aria-checked="' + FORM.activo + '" ' + al('click', 'setForm', 'activo', !FORM.activo) + '><span><b>Activo</b><br><span class="muted">Si lo pausas, no cuenta como comprometido.</span></span><span class="knob" aria-hidden="true"></span></button>';
-  if (FORM.err) h += '<div class="note red" style="margin-top:12px" role="alert">' + esc(FORM.err) + '</div>';
+  h += htmlErrorIgual();
   h += '<div class="actbar">' + (FORM.id ? '<button class="btn danger" ' + al('click', 'borrarFijoForm') + '>Eliminar</button>' : '<button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button>') + '<button class="btn" ' + al('click', 'guardarFijoForm') + '>Guardar</button></div>';
   return h;
 }
@@ -2143,6 +2146,7 @@ function guardarFijoForm() {
   if (monto <= 0) { FORM.err = 'Escribe el monto.'; return pintarHoja(); }
   if (FORM.tipo === 'Traspaso' ? !FORM.aCuenta : !FORM.categoria) { FORM.err = FORM.tipo === 'Traspaso' ? 'Elige a qué deuda va el pago.' : 'Elige una categoría.'; return pintarHoja(); }
   if (FORM.cada === 'quincena' && !diasFormOk()) { FORM.err = 'Escribe los dos días de la quincena, del 1 al 31.'; return pintarHoja(); }
+  if (frenarProgramado({ clase: 'fijo', id: FORM.id, tipo: FORM.tipo, nombre, monto, categoria: FORM.categoria || '', aCuenta: FORM.aCuenta || '' })) return;
   const id = FORM.id || 'fijo-' + uid(), conDiaMes = FORM.cada === 'mes' && dia >= 1 && dia <= 31;
   // Un sueldo mensual sin día se marca aparte, porque si no se tomaría como quincena
   guardarCuando(id, { semana: FORM.cada === 'semana' ? FORM.semana : null, quincena: FORM.cada === 'quincena' ? diasDelForm() : FORM.cada === 'mes' && !conDiaMes && FORM.tipo === 'Ingreso' ? false : null,
@@ -2419,6 +2423,7 @@ function hojaAjustes() {
     '<button class="' + (!valida ? 'on' : '') + '" aria-pressed="' + !valida + '" ' + al('click', 'elegirCuentaGastos', '') + '>Automática' + (oro ? ' (' + esc(oro) + ')' : '') + '</button>' +
     cuentasPara('Gasto').map(c => '<button class="' + (esDeuda(c) ? 'debtacc' : '') + (valida && elegida === c.nombre ? ' on' : '') + '" aria-pressed="' + (valida && elegida === c.nombre) + '" ' + al('click', 'elegirCuentaGastos', c.nombre) + '>' + esc(c.nombre) + '</button>').join('') + '</div>' +
     '<p class="hint">Es la que aparece elegida cada vez que registras un gasto. Pagar con crédito y liquidar el total antes de la fecha límite te da hasta ~50 días de financiamiento sin intereses.</p>';
+  h += '<div class="fl">Lo que la app cuenta sola</div><div class="card flat"><div class="muted" style="margin-bottom:10px">Sueldo, pagos fijos, promesas, meses de tarjetas y rendimientos: velos juntos y cámbialos cuando quieras.</div><div class="actions"><button class="btn sm" ' + al('click', 'abrirProgramado') + '>Ver y editar</button></div></div>';
   h += htmlFunciones();
   h += '<div class="fl">Tema</div><div class="seg" role="group" aria-label="Tema">' + TEMAS.map(x => '<button class="' + (tema === x[0] ? 'on' : '') + '" aria-pressed="' + (tema === x[0]) + '" ' + al('click', 'elegirTema', x[0]) + '>' + x[1] + '</button>').join('') + '</div>';
   h += '<div class="fl">Notificaciones</div>';
@@ -2506,7 +2511,9 @@ function hojaPlan() {
   const abono = parseMonto(FORM.abono), plan = planDeuda(abono), p = patrimonio();
   let h = titulo('Plan para salir de deudas');
   h += '<div class="fl"><label for="fAbono">¿Cuánto puedes abonar al mes en total?</label></div><label class="amount"><span aria-hidden="true">$</span><input id="fAbono" inputmode="decimal" value="' + esc(FORM.abono) + '" ' + al('input', 'campoForm', 'abono') + ' ' + al('change', 'pintarHoja') + '></label>';
-  h += '<p class="hint">Referencia: 2 quincenas de $7,500 menos tu presupuesto de ' + money(resumenMes(hoy().slice(0, 7)).presupuesto, true) + ' dejan unos ' + money(15000 - resumenMes(hoy().slice(0, 7)).presupuesto, true) + '.</p>';
+  // Referencia con tu sueldo fijo de verdad, si lo tienes
+  const gana = r2(DATA.fijos.filter(f => f.tipo === 'Ingreso' && f.categoria === 'Sueldo' && fijoVigente(f)).reduce((t, f) => t + montoAlMes(f), 0)), gasta = resumenMes(hoy().slice(0, 7)).presupuesto;
+  if (gana) h += '<p class="hint">Tu sueldo fijo (' + money(gana, true) + ' al mes) menos tu presupuesto de ' + money(gasta, true) + (gana > gasta ? ' te deja unos ' + money(gana - gasta, true) + '.' : ' no deja nada para abonar.') + '</p>';
   if (!plan.orden.length) return h + '<div class="note info">No tienes deudas con bancos. 🎉</div><div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
   if (plan.meses) h += '<div class="card" style="margin-top:12px"><div class="muted">Terminas de pagar ' + money(p.deuda, true) + ' en</div><div class="amt">' + plan.meses + ' meses</div><div class="muted">Hacia ' + mesDentro(plan.meses) + (plan.interes ? ', con unos ' + money(plan.interes, true) + ' de intereses' : '') + '.</div></div>';
   else if (abono > 0) h += '<div class="note red">Con ' + money(abono, true) + ' al mes los intereses crecen más rápido de lo que pagas. Sube el abono.</div>';

@@ -211,7 +211,7 @@ async function botones(b, base) {
   console.log('• Botones (sin código en el HTML, con CSP estricta)');
   const p = await nuevaPagina(b, base);
   // Todas las acciones escritas en el código existen como funciones de la app
-  const fuente = ['index.html', 'app.js', 'extras.js', 'rapido.js', 'plan.js', 'automatico.js', 'fijos.js'].map(f => fs.readFileSync(path.join(RAIZ, f), 'utf8')).join('\n');
+  const fuente = ['index.html', 'app.js', 'extras.js', 'rapido.js', 'plan.js', 'automatico.js', 'fijos.js', 'programado.js'].map(f => fs.readFileSync(path.join(RAIZ, f), 'utf8')).join('\n');
   const enLinea = fuente.match(/\son[a-z]+\s*=\s*\\?["']/gi);
   ok(!enLinea, 'el código no escribe atributos onclick, onmousedown, etc.', enLinea);
   const nombres = new Set([...fuente.matchAll(/al\('(?:click|input|change|keydown|focus|mousedown)', '(\w+)'/g)].map(m => m[1]).concat([...fuente.matchAll(/data-click="(\w+)"/g)].map(m => m[1]), ['detalleMes', 'detalleCatMes']));  // las de la gráfica llegan por variable
@@ -227,7 +227,7 @@ async function botones(b, base) {
   for (const js of ['abrirRegistro({})', "abrirRegistro({tipo:'Traspaso'})", 'abrirAjustes()', 'abrirAlcanza()', 'abrirProximos()', "abrirImportar('Revolut')", 'abrirMeta()', "abrirMeta(DATA.metas[0]&&DATA.metas[0].id)",
     "abrirDetalle('BBVA Oro')", "abrirCuenta('BBVA Oro')", 'abrirNuevaCuenta()', 'abrirNuevaPersona()', 'abrirPersona(DATA.personas[0].nombre)', 'abrirFijo()', 'abrirFijo(DATA.fijos[0].id)',
     'abrirPlan()', 'abrirHojaTicket()', 'abrirGuia()', "abrirCuadrar('BBVA Oro')", "abrirCategoria(DATA.categorias[0].nombre)",
-    'abrirCuadrarTodo()', 'abrirFlujo()', "abrirPlanPago('BBVA Oro', '')", "abrirPromesa('Aaron', '')", 'abrirIngresoEsperado()', "abrirRegistro({tipo:'Gasto',cuenta:'BBVA Oro'});alternarPagaDespues()"]) {
+    'abrirCuadrarTodo()', 'abrirFlujo()', 'abrirProgramado()', 'abrirComo()', "abrirPlanPago('BBVA Oro', '')", "abrirPromesa('Aaron', '')", 'abrirIngresoEsperado()', "abrirRegistro({tipo:'Gasto',cuenta:'BBVA Oro'});alternarPagaDespues()"]) {
     try { await p.evaluate(js); } catch (e) { malos.push(js + ': ' + e.message); continue; }
     await p.waitForTimeout(60); malos.push(...(await revisarAcciones(p)).map(m => js + ' → ' + m));
     await p.evaluate(() => cerrarHojaReal()); await p.waitForTimeout(260);
@@ -731,6 +731,63 @@ async function repetidos(b, base) {
   await p.context().close();
 }
 
+async function programado(b, base) {
+  console.log('• Todo lo programado se ve, se edita y no se repite');
+  const p = await nuevaPagina(b, base);
+  // Crear algo que ya existe: avisa, ofrece editar el que hay y el segundo intento guarda
+  let r = await p.evaluate(async () => {
+    const pausa = () => new Promise(x => setTimeout(x, 350)), n = DATA.fijos.length;
+    abrirFijo(); Object.assign(FORM, { tipo: 'Ingreso', nombre: 'Sueldo', monto: '9000', categoria: 'Sueldo', cuenta: 'BBVA Débito', dia: '15' }); guardarFijoForm();
+    const err = FORM.err, igual = DATA.fijos.length === n; [...document.querySelectorAll('#sheet button')].find(x => /Editar el que ya tengo/.test(x.textContent)).click(); const abre = FORM.id; cerrarHoja(); await pausa();
+    abrirFijo(); Object.assign(FORM, { tipo: 'Gasto', nombre: 'Spotify duo', monto: '150', categoria: 'Suscripciones y seguros' }); guardarFijoForm(); const e2 = FORM && FORM.err; guardarFijoForm(); await pausa(); const dos = DATA.fijos.length === n + 1;
+    abrirFijo(); Object.assign(FORM, { tipo: 'Gasto', nombre: 'Clases de piano', monto: '612', categoria: 'Otros' }); guardarFijoForm(); const libre = !FORM || !FORM.err; await pausa();
+    abrirFijo('fijo-spotify'); guardarFijoForm(); const editar = !FORM || !FORM.err; await pausa(); return { err, igual, abre, e2, dos, libre, editar };
+  });
+  ok(/Ya tienes el pago fijo Quincena/.test(r.err) && r.igual && r.abre === 'fijo-quincena', 'agregar el sueldo cuando ya hay una quincena avisa y abre la que tienes', r);
+  ok(/Ya tienes el pago fijo Spotify/.test(r.e2) && r.dos && r.libre && r.editar, 'avisa por nombre, deja guardar al segundo intento y no estorba si es distinto', r);
+  // Pago único que registras tú antes de su fecha, ingreso que ya cayó y rendimiento real
+  r = await p.evaluate(() => {
+    const nuevo = o => { const m = Object.assign({ id: uid(), fecha: hoy(), tipo: 'Gasto', monto: 1, cuenta: 'BBVA Oro', aCuenta: '', categoria: 'Otros', desc: '', registrado: Date.now(), persona: '', fijo: '', meses: null }, o); encolar('guardarMov', [m], true); return m.id; };
+    guardarConfigJSON('Pagos únicos', [{ id: 'p1', fecha: sumarDias(hoy(), 2), tipo: 'Gasto', monto: 1234, cuenta: 'BBVA Oro', categoria: 'Otros', desc: 'Inscripción' }, { id: 'p2', fecha: hoy(), tipo: 'Gasto', monto: 555, cuenta: 'BBVA Oro', categoria: 'Otros', desc: 'Placas' }]);
+    const id = nuevo({ monto: 1234, desc: 'Pagué inscripción' }); cobrarPagosUnicos(); cobrarPagosUnicos();
+    const u = DATA.movs.filter(m => m.monto === 1234).map(m => [m.id === id, m.fijo]), v = DATA.movs.filter(m => m.monto === 555).length;
+    guardarConfigJSON('Ingresos esperados', [{ id: 'e1', f: sumarDias(hoy(), 5), m: 3000, d: 'Aguinaldo' }, { id: 'e2', f: sumarDias(hoy(), 6), m: 700, d: 'Venta' }]); const antes = ingresosPorLlegar().length, f0 = flujo(sumarDias(hoy(), 10)).extra;
+    nuevo({ tipo: 'Ingreso', monto: 3100, cuenta: 'BBVA Débito', categoria: 'Bonos y apoyos', desc: 'Aguinaldo' }); const despues = ingresosPorLlegar().map(x => x.id), f1 = flujo(sumarDias(hoy(), 10)).extra;
+    nuevo({ tipo: 'Ingreso', monto: 60, cuenta: 'Revolut', categoria: 'Rendimientos', desc: 'est', fijo: 'rend:' + sumarDias(hoy(), -1) });
+    const rend = avisoRepetido({ id: '', tipo: 'Ingreso', monto: 71.2, fecha: hoy(), cuenta: 'Revolut', categoria: 'Rendimientos', desc: '', persona: '', fijo: '' });
+    return { u, v, antes, despues, f0, f1, rend };
+  });
+  ok(r.u.length === 1 && r.u[0][0] && r.u[0][1] === 'unico:p1' && r.v === 1, 'un pago programado que ya registraste se liga y no se repite', r);
+  ok(r.antes === 2 && r.despues.join() === 'e2' && r.f0 === 3700 && r.f1 === 700 && /ya puso .*estimados/.test(r.rend), 'un ingreso que ya cayó deja de esperarse y el rendimiento real avisa del estimado', r);
+  // La pantalla: todo se abre para editar, y los nombres raros salen como texto
+  r = await p.evaluate(async () => {
+    const pausa = () => new Promise(x => setTimeout(x, 350));
+    encolar('guardarFijo', [{ id: 'fijo-malo', nombre: '<img src=x onerror="window.PWN=1">', tipo: 'Gasto', monto: 9, categoria: 'Otros', cuenta: '', aCuenta: '', dia: null, activo: false }], true);
+    guardarConfigJSON('Rendimientos', { Revolut: [{ desde: hoy(), tasa: 15 }] }); guardarConfigJSON('Automáticos borrados', ['rend:' + hoy() + '|Revolut']); guardarConfigJSON('Promesas de pago', [{ id: 'pr1', persona: 'Aaron', creada: hoy(), pagos: [{ f: sumarDias(hoy(), 3), m: 100 }] }]);
+    abrirProgramado(); const t = $('sheet').innerText, img = !!document.querySelector('#sheet img'), n = document.querySelectorAll('#sheet .mv').length, vistas = [];
+    for (let i = 0; i < n; i++) { FORM = { vista: 'programado' }; pintarHoja(); document.querySelectorAll('#sheet .mv')[i].click(); vistas.push(FORM.vista); }
+    FORM = { vista: 'programado' }; pintarHoja(); [...document.querySelectorAll('#sheet .linkbtn')].find(x => /Permitir/.test(x.textContent)).click(); const bor = borradosAuto().length;
+    abrirIngresoEsperado('e2'); FORM.m = '800'; guardarIngresoEsperado(); await pausa(); const ed = ingresosEsperados().map(x => x.id + x.m);
+    abrirIngresoEsperado('e2'); borrarIngresoEsperado('e2'); await pausa(); return { t, img, n, vistas, bor, ed, quedan: ingresosEsperados().length };
+  });
+  ok(/Quincena/.test(r.t) && /Pausado/.test(r.t) && /Revolut/.test(r.t) && /Aaron/.test(r.t) && !r.img && !(await p.evaluate(() => window.PWN)), 'la pantalla junta fijos, promesas y rendimientos, y los nombres raros salen como texto', r.n);
+  ok(r.n >= 7 && r.vistas.every(v => v !== 'programado') && ['fijo', 'ingresoEsperado', 'promesa', 'rendimiento', 'plan'].every(v => r.vistas.includes(v)) && r.bor === 0, 'cada renglón abre su editor', r.vistas);
+  ok(r.ed.includes('e2800') && r.quedan === r.ed.length - 1, 'los ingresos esperados se editan y se borran', r);
+  // De los pagos por tarjeta solo suma los que faltan
+  r = await p.evaluate(() => {
+    const c = DATA.cuentas.find(x => x.nombre === 'BBVA Oro'), mk = hoy().slice(0, 7); guardarConfigJSON('Pagos programados', [{ id: 'pl', cuenta: 'BBVA Oro', desc: 'Plan prueba', mov: '', pagos: { [mesSig(mk, -1)]: 1000, [mesSig(mk, 1)]: 10, [mesSig(mk, 2)]: 20 } }]);
+    FORM = { vista: 'programado' }; pintarHoja(); return [...document.querySelectorAll('#sheet .mv')].map(x => x.innerText).find(x => /Plan prueba/.test(x));
+  });
+  ok(/2 pagos hasta/.test(r) && /\$30/.test(r), 'los pagos por tarjeta suman solo lo que falta', r);
+  // Meses sin intereses con otro plazo, y el plan usa tu sueldo de verdad
+  r = await p.evaluate(() => {
+    FORM = null; abrirRegistro({ tipo: 'Gasto', cuenta: 'BBVA Oro', monto: 1000 }); FORM.msi = true; pintarHoja(); const i = $('fMeses'); i.value = '4'; i.dispatchEvent(new Event('change', { bubbles: true })); const meses = FORM.meses, dice = /durante 4 meses/.test($('sheet').innerText); FORM = null; abrirPlan(); return { meses, dice, plan: $('sheet').innerText };
+  });
+  ok(r.meses === 4 && r.dice && /Tu sueldo fijo \(\$15,000 al mes\)/.test(r.plan), 'acepta otros plazos y el plan usa tu sueldo fijo', { meses: r.meses, dice: r.dice, plan: r.plan.slice(0, 300) });
+  ok(p.errores.length === 0, 'programado sin errores', p.errores);
+  await p.context().close();
+}
+
 async function rediseno(b, base) {
   console.log('• Inicio corto, categorías, gráfica, Registrar y pagos fijos');
   const p = await nuevaPagina(b, base);
@@ -830,7 +887,7 @@ async function importar(b, base) {
   const s = await servidor(), base = 'http://127.0.0.1:' + s.address().port;
   const b = await chromium.launch();
   try {
-    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, rediseno, repetidos, importar].filter(f => !process.env.SOLO || process.env.SOLO.split(',').includes(f.name))) await prueba(b, base);
+    for (const prueba of [parser, humo, formulario, inyeccion, botones, apk, tarjetas, presupuesto, automatico, voz, planear, rediseno, repetidos, programado, importar].filter(f => !process.env.SOLO || process.env.SOLO.split(',').includes(f.name))) await prueba(b, base);
   } catch (e) { ok(false, 'la prueba se cayó', e.message); }
   await b.close(); s.close();
   console.log('\n' + pasaron + ' revisiones pasaron, ' + fallas.length + ' fallaron.');

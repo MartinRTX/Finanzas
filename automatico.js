@@ -139,15 +139,21 @@ function guardarUnicos(l) { guardarConfigJSON('Pagos únicos', l.map(p => ({ id:
 // Al abrir la app: registra los pagos únicos que ya llegaron a su fecha
 function cobrarPagosUnicos() {
   if (!DATA) return;
+  const pausar = p => { const f = p.apagarFijo && DATA.fijos.find(x => x.id === p.apagarFijo); if (!f || f.activo === false) return ''; encolar('guardarFijo', [Object.assign({}, f, { activo: false })], true); return '. Pausé el pago fijo ' + f.nombre; };
+  // Si ya lo registraste tú, ese es el pago: se liga y no se repite
+  pagosUnicos().filter(p => !movDeUnico(p)).forEach(p => {
+    const m = pagoYaHecho(p); if (!m) return;
+    const c = Object.assign({}, m, { fijo: marcaUnico(p) }); delete c._pend;
+    encolar('guardarMov', [c], true);
+    toast((p.desc || 'El pago programado') + ' ya lo habías registrado: no lo repito' + pausar(p));
+  });
   pagosUnicos().filter(p => p.fecha <= hoy() && !movDeUnico(p)).forEach(p => {
     const c = DATA.cuentas.find(x => x.nombre === p.cuenta && !x.archivada);
     if (!c || (p.tipo === 'Traspaso' && !DATA.cuentas.some(x => x.nombre === p.aCuenta && x.nombre !== p.cuenta))) return;
     if (p.tipo === 'Gasto' && !catsGasto().some(x => x.nombre === p.categoria)) return;
     encolar('guardarMov', [{ id: uid(), fecha: p.fecha, tipo: p.tipo, monto: p.monto, cuenta: p.cuenta, aCuenta: p.tipo === 'Traspaso' ? p.aCuenta : '', categoria: p.tipo === 'Gasto' ? p.categoria : '',
       desc: p.desc, registrado: Date.now(), persona: '', fijo: marcaUnico(p), meses: null }], true);
-    const f = p.apagarFijo && DATA.fijos.find(x => x.id === p.apagarFijo);
-    if (f && f.activo !== false) encolar('guardarFijo', [Object.assign({}, f, { activo: false })], true);
-    toast('Registré ' + (p.desc || 'el pago programado') + ': ' + money(p.monto) + (f ? '. Pausé el pago fijo ' + f.nombre : ''));
+    toast('Registré ' + (p.desc || 'el pago programado') + ': ' + money(p.monto) + pausar(p));
   });
 }
 // Los que faltan, para "¿Cómo voy a quedar?" y Próximos: fecha en que sale el dinero (con tarjeta, su fecha límite)
@@ -195,7 +201,7 @@ function hojaPagoUnico() {
     fijos.map(f => '<button class="' + (F.apagarFijo === f.id ? 'on' : '') + '" aria-pressed="' + (F.apagarFijo === f.id) + '" ' + al('click', 'setForm', 'apagarFijo', f.id) + '>' + esc(f.nombre) + '</button>').join('') + '</div>';
   const c = DATA.cuentas.find(x => x.nombre === F.cuenta), ci = gasto && c && c.tipo === 'Crédito' && DIA_RE.test(F.fecha) ? cicloTarjeta(c, F.fecha) : null;
   h += '<p class="hint">Se registra solo el ' + (DIA_RE.test(F.fecha) ? esc(fechaLarga(F.fecha)) : 'día que elijas') + ' (cuando abras la app). Si cambia la fecha, edítalo antes.' + (ci ? ' Con ' + esc(c.nombre) + ' lo pagas el ' + esc(fechaCorta(ci.pago)) + '.' : '') + '</p>';
-  if (F.err) h += '<div class="note red" style="margin-top:12px" role="alert">' + esc(F.err) + '</div>';
+  h += htmlErrorIgual();
   h += '<div class="actbar">' + (F.id ? '<button class="btn danger" ' + al('click', 'borrarPagoUnico') + '>Eliminar</button>' : '<button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button>') + '<button class="btn" ' + al('click', 'guardarPagoUnico') + '>Guardar</button></div>';
   return h;
 }
@@ -205,6 +211,7 @@ function guardarPagoUnico() {
     : gasto && !F.categoria ? 'Elige la categoría.' : !gasto && !F.aCuenta ? 'Elige a qué deuda.'
     : !gasto && esDeuda(DATA.cuentas.find(c => c.nombre === F.cuenta) || {}) ? 'Elige de qué cuenta sale el dinero.' : '';
   if (falta) { F.err = falta; return pintarHoja(); }
+  if (frenarProgramado({ clase: 'unico', id: F.id, tipo: F.tipo, nombre: String(F.desc).trim(), monto, categoria: gasto ? F.categoria : '', aCuenta: gasto ? '' : F.aCuenta, salvoFijo: F.apagarFijo })) return;
   const l = pagosUnicos(), p = { id: F.id || uid(), fecha: F.fecha, tipo: F.tipo, monto: r2(monto), cuenta: F.cuenta, aCuenta: gasto ? '' : F.aCuenta, categoria: gasto ? F.categoria : '',
     desc: String(F.desc).trim().slice(0, 200), fuera: gasto && !!F.fuera, apagarFijo: F.apagarFijo || '' };
   const i = l.findIndex(x => x.id === p.id);
