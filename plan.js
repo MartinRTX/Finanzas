@@ -425,7 +425,7 @@ function flujo(hasta, opc) {
   // Pagos únicos programados que faltan (con tarjeta, en su fecha límite)
   if (typeof unicosPendientes === 'function') unicosPendientes().forEach(x => add(x.fecha < hoyK ? hoyK : x.fecha, -x.sale, x.p.desc + (x.tarjeta ? ' (con ' + x.tarjeta + ')' : ''), '📆', 'fijo'));
   // Ingresos extra que esperas y lo que te prometieron pagar
-  ingresosEsperados().forEach(x => add(x.f, x.m, x.d, '🎁', 'extra'));
+  ingresosPorLlegar().forEach(x => add(x.f, x.m, x.d, '🎁', 'extra'));
   if (opc.promesas !== false) cobrosEsperados().forEach(x => add(x.fecha, x.monto, x.persona + ' te paga', '🤝', 'promesa'));
   ev.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : b.monto - a.monto));
   // Gasto para vivir: lo que te queda del presupuesto de este mes y el de los que siguen, menos las mensualidades
@@ -479,9 +479,9 @@ function hojaFlujo() {
   h += '<div class="fl">Día por día<button class="more" ' + al('click', 'abrirIngresoEsperado') + '>+ Ingreso extra</button></div>';
   h += r.ev.length ? '<div class="list">' + r.ev.map(e => '<div class="mv"><span class="ic" aria-hidden="true">' + e.ic + '</span><span class="tx"><div class="d1">' + esc(e.t) + '</div><div class="d2">' + fechaLarga(e.fecha) + ' · te quedan ' + money(e.saldo, true) + '</div></span>' +
     '<span class="m num ' + (e.monto > 0 ? 'in' : '') + '">' + (e.monto > 0 ? '+' : '') + money(e.monto, true) + '</span></div>').join('') + '</div>' : '<div class="list"><div class="empty">Sin pagos ni ingresos en esas fechas.</div></div>';
-  const extras = ingresosEsperados().filter(x => x.f >= hoy());
-  if (extras.length) h += '<div class="fl">Ingresos extra que esperas</div><div class="card" style="padding:4px 16px">' + extras.map(x => '<div class="qrow"><span>' + esc(x.d) + '<br><span class="muted">' + fechaLarga(x.f) + '</span></span><span><b class="num">' + money(x.m) + '</b> <button class="linkbtn" ' + al('click', 'borrarIngresoEsperado', x.id) + '>Quitar</button></span></div>').join('') + '</div>';
-  h += '<p class="hint">Cuenta tus quincenas (los días en que te suelen caer), tus pagos fijos, lo que pagas de cada tarjeta para no generar intereses (con compras a meses y pagos programados) y tu gasto diario según tus presupuestos. Lo que compres con tarjeta cuenta el día que lo gastas.</p>';
+  const extras = ingresosPorLlegar();
+  if (extras.length) h += '<div class="fl">Ingresos extra que esperas</div><div class="card" style="padding:4px 16px">' + extras.map(x => '<div class="qrow"><span>' + esc(x.d) + '<br><span class="muted">' + fechaLarga(x.f) + '</span></span><span><b class="num">' + money(x.m) + '</b> <button class="linkbtn" ' + al('click', 'abrirIngresoEsperado', x.id) + '>Editar</button></span></div>').join('') + '</div>';
+  h += '<p class="hint">Cuenta tus quincenas, tus pagos fijos, lo que pagas de cada tarjeta para no generar intereses (con compras a meses y pagos programados) y tu gasto diario según tus presupuestos. Lo que compres con tarjeta cuenta el día que lo gastas.</p>';
   h += '<div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button></div>';
   return h;
 }
@@ -557,28 +557,33 @@ function teclaFlujo(id) {
   const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * g.W;
   verDiaFlujo(svg.dataset.g, Math.round((px - g.pl) / (g.W - g.pl - g.pr) * (g.n - 1)));
 }));
-function abrirIngresoEsperado() { FORM = { vista: 'ingresoEsperado', d: '', m: '', f: sumarDias(hoy(), 7), err: '', volver: FORM && FORM.vista === 'flujo' }; abrirHoja(); pintarHoja(); enfocarTitulo(); }
+function abrirIngresoEsperado(id) {
+  const x = id ? ingresosEsperados().find(y => y.id === id) : null;
+  FORM = { vista: 'ingresoEsperado', id: x ? x.id : '', d: x ? x.d : '', m: x ? String(x.m) : '', f: x ? x.f : sumarDias(hoy(), 7), err: '', volver: FORM && FORM.vista === 'flujo' };
+  abrirHoja(); pintarHoja(); enfocarTitulo();
+}
 function hojaIngresoEsperado() {
   const F = FORM;
   let h = titulo('Ingreso extra que esperas') + '<p class="muted" style="margin-top:-6px">Aguinaldo, un bono, una venta… Solo cuenta para "¿Cómo voy a quedar?" hasta que lo registres.</p>';
   h += '<div class="fl"><label for="fIeD">¿Qué es?</label></div><input id="fIeD" class="inp" maxlength="40" placeholder="Ej. Aguinaldo" value="' + esc(F.d) + '" ' + al('input', 'campoForm', 'd') + '>';
   h += '<div class="fl"><label for="fIeM">¿Cuánto?</label></div><label class="amount"><span aria-hidden="true">$</span><input id="fIeM" inputmode="decimal" placeholder="0.00" value="' + esc(F.m) + '" ' + al('input', 'campoForm', 'm') + '></label>';
   h += '<div class="fl"><label for="fIeF">¿Cuándo?</label></div><input id="fIeF" type="date" class="inp" min="' + hoy() + '" value="' + esc(F.f) + '" ' + al('change', 'campoForm', 'f') + '>';
-  if (F.err) h += '<div class="note red" style="margin-top:12px" role="alert">' + esc(F.err) + '</div>';
-  return h + '<div class="actbar"><button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button><button class="btn" ' + al('click', 'guardarIngresoEsperado') + '>Guardar</button></div>';
+  h += htmlErrorIgual();
+  return h + '<div class="actbar">' + (F.id ? '<button class="btn danger" ' + al('click', 'borrarIngresoEsperado', F.id) + '>Eliminar</button>' : '<button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button>') + '<button class="btn" ' + al('click', 'guardarIngresoEsperado') + '>Guardar</button></div>';
 }
 function guardarIngresoEsperado() {
   const F = FORM, m = parseMonto(F.m);
   if (!(m > 0)) { F.err = 'Escribe cuánto.'; return pintarHoja(); }
   if (!DIA_RE.test(F.f) || F.f < hoy()) { F.err = 'Elige una fecha de hoy en adelante.'; return pintarHoja(); }
-  guardarConfigJSON('Ingresos esperados', ingresosEsperados().filter(x => x.f >= sumarDias(hoy(), -60)).concat([{ id: uid(), f: F.f, m: r2(m), d: String(F.d || '').trim().slice(0, 40) || 'Ingreso extra' }]));
+  if (frenarProgramado({ clase: 'esperado', id: F.id, tipo: 'Ingreso', nombre: String(F.d || '').trim(), monto: r2(m), categoria: '', aCuenta: '' })) return;
+  guardarConfigJSON('Ingresos esperados', ingresosEsperados().filter(x => x.id !== F.id && x.f >= sumarDias(hoy(), -60)).concat([{ id: F.id || uid(), f: F.f, m: r2(m), d: String(F.d || '').trim().slice(0, 40) || 'Ingreso extra' }]));
   const volver = F.volver; cerrarHoja(); toast('Ingreso esperado guardado');
   if (volver) setTimeout(abrirFlujo, 300);
 }
 function borrarIngresoEsperado(id) {
   const antes = ingresosEsperados();
-  guardarConfigJSON('Ingresos esperados', antes.filter(x => x.id !== id)); pintarHoja();
-  toast('Quitado', { txt: 'Deshacer', fn: () => { guardarConfigJSON('Ingresos esperados', antes); pintarHoja(); } });
+  guardarConfigJSON('Ingresos esperados', antes.filter(x => x.id !== id)); cerrarHoja();
+  toast('Ingreso esperado eliminado', { txt: 'Deshacer', fn: () => guardarConfigJSON('Ingresos esperados', antes) });
 }
 // Tarjeta de Inicio: cómo terminas el otro mes y tu día más apretado
 // En Inicio: los próximos 3 meses, con el día más bajo marcado

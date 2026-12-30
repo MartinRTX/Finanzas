@@ -183,6 +183,8 @@ function movIgual(m, todos) {
 // Texto del aviso antes de guardar, o '' si no se parece a nada
 function avisoRepetido(m) {
   if (!DATA || !(m.monto > 0) || m.tipo === 'Ajuste') return '';
+  const est = m.tipo === 'Ingreso' && m.categoria === 'Rendimientos' && DATA.movs.find(x => x.id !== m.id && /^rend:/.test(x.fijo || '') && x.cuenta === m.cuenta && Math.abs(difDias(x.fecha, m.fecha)) <= 7);
+  if (est) return 'La app ya puso ' + money(est.monto) + ' estimados de ' + est.cuenta + ' el ' + fechaCorta(est.fecha) + '. Si este es el real, mejor corrige ese movimiento.';
   const f = DATA.fijos.find(x => x.activo !== false && (m.fijo ? x.id === m.fijo : !m.meses && parecidoFijo(x, m) === 2) && movFijo(x, m.fecha, m.id));
   if (f) { const y = movFijo(f, m.fecha, m.id); return 'Ya registraste ' + f.nombre + ' ' + (periodoFijo(f, hoy()).desde === periodoFijo(f, m.fecha).desde ? periodoFijo(f, hoy()).nombre : 'en ese periodo') + ' (' + money(y.monto) + ', ' + fechaCorta(y.fecha) + ').'; }
   const r = movIgual(m); if (!r) return '';
