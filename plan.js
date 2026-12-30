@@ -380,7 +380,6 @@ function diasQuincena() {
   const q1 = top(Object.keys(cnt).filter(k => k !== 'fin' && +k <= 15)), q2 = top(Object.keys(cnt).filter(k => k === 'fin' || +k > 15));
   return [q1 ? +q1 : 15, q2 && q2 !== 'fin' ? +q2 : 'fin'];
 }
-const diaEn = (mk, d) => conDia(mk, d === 'fin' ? diasDelMes(mk) : Math.min(+d, diasDelMes(mk)));
 // Lo que gastas para vivir al mes: tus presupuestos menos los pagos fijos que ya cuentan aparte
 function vivirMensual() {
   const pres = catsGasto().reduce((s, c) => s + (c.presupuesto || 0), 0);
@@ -407,20 +406,15 @@ function flujo(hasta, opc) {
     }
   });
   // Pagos fijos (ingresos, gastos y abonos a préstamos) mes por mes
-  const q = diasQuincena(), meses = [];
+  const meses = [];
   for (let mk = hoyK.slice(0, 7); mk <= hasta.slice(0, 7); mk = mesSig(mk, 1)) meses.push(mk);
-  const usadoEn = (f, desde, hastaF) => DATA.movs.some(m => m.fijo === f.id && m.fecha >= desde && m.fecha <= hastaF);
   DATA.fijos.filter(fijoVigente).forEach(f => {
     const destino = f.tipo === 'Traspaso' ? DATA.cuentas.find(c => c.nombre === f.aCuenta) : null;
     if (destino && destino.tipo === 'Crédito') return;      // a las tarjetas ya les toca su estado de cuenta
     let tope = destino ? -saldo(destino) : Infinity;
-    const sueldo = esQuincena(f), semanal = esSemanal(f);
     meses.forEach(mk => {
-      const fechas = semanal ? semanasFijo(f, mk + '-01', conDia(mk, 31)) : sueldo ? q.map(d => diaEn(mk, d)) : [diaEn(mk, f.dia || 1)];
-      fechas.forEach((fecha, j) => {
-        const periodo = sueldo ? (j === 0 ? [mk + '-01', mk + '-15'] : [mk + '-16', mk + '-' + diasDelMes(mk)]) : [mk + '-01', mk + '-' + diasDelMes(mk)];
-        if (!semanal && usadoEn(f, periodo[0], periodo[1])) return;
-        if (sueldo && DATA.movs.some(m => m.tipo === 'Ingreso' && m.categoria === 'Sueldo' && m.fecha >= periodo[0] && m.fecha <= periodo[1])) return;
+      const fechas = f.dia || variasAlMes(f) ? faltanFijo(f, mk + '-01', conDia(mk, 31)) : movFijo(f, mk + '-01') ? [] : [mk + '-01'];
+      fechas.forEach(fecha => {
         if (fecha < hoyK) fecha = hoyK;       // ya pasó su día y no lo registras: cuenta como pendiente hoy
         let monto = f.monto;
         if (destino) { monto = Math.min(monto, tope); tope -= monto; if (monto <= 0.004) return; }

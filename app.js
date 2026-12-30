@@ -193,7 +193,7 @@ const ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" str
 const ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 /* ===================== Estado ===================== */
-const VERSION_APP = '10.4';
+const VERSION_APP = '10.5';
 let API = LS.get('fin_api', ''), KEY = LS.get('fin_key', ''), DEMO = LS.get('fin_demo', false);
 let BASE = null;      // lo último que mandó la hoja
 let DATA = null;      // BASE + cambios que aún no se suben
@@ -577,10 +577,9 @@ function htmlFinanciamiento(c, fecha, monto) {
 // Pagos fijos del mes que todavía no registras
 function fijosPendientes(mk) {
   const usados = new Set(DATA.movs.filter(m => m.fijo && m.fecha.slice(0, 7) === mk).map(m => m.fijo));
-  const corte = minCorte();
   // Si el día del pago cayó antes del corte, ese mes ya está dentro de los saldos del corte
-  const antesDelCorte = f => f.dia && (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) < corte;
-  return DATA.fijos.filter(f => fijoVigente(f) && (esSemanal(f) ? semanasFijo(f, mk + '-01', conDia(mk, 31)).length > 0 : !usados.has(f.id) && !antesDelCorte(f)));
+  const corte = minCorte();
+  return DATA.fijos.filter(f => fijoVigente(f) && (f.dia || variasAlMes(f) ? faltanFijo(f, mk + '-01', conDia(mk, 31)).some(k => k >= corte) : !usados.has(f.id)));
 }
 function fijoVigente(f) {
   if (f.activo === false) return false;
@@ -877,8 +876,8 @@ function mesesEnPres(mk) {
 }
 // Fijos que corresponden a un periodo (por su día; los que no tienen día van en la primera quincena)
 function fijosDelPeriodo(desde, hasta, tipo) {
-  const mk = desde.slice(0, 7), q1 = desde.slice(8, 10) === '01';
-  return DATA.fijos.filter(f => fijoVigente(f) && f.tipo === tipo && (esSemanal(f) ? semanasFijo(f, desde, hasta).length > 0 : f.dia ? (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) >= desde && (mk + '-' + pad(Math.min(f.dia, diasDelMes(mk)))) <= hasta : q1));
+  const q1 = desde.slice(8, 10) === '01';
+  return DATA.fijos.filter(f => fijoVigente(f) && f.tipo === tipo && (variasAlMes(f) ? faltanFijo(f, desde, hasta).length > 0 : f.dia ? tocaFijo(f, desde, hasta).length > 0 : q1));
 }
 function inicioSemana(f) { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return claveDia(d); }
 function racha() {
@@ -2114,7 +2113,8 @@ function archivarPersona(si) { encolar('guardarPersona', [{ nombre: FORM.nombre,
 function abrirFijo(id) {
   const f = id ? DATA.fijos.find(x => x.id === id) : null;
   FORM = { vista: 'fijo', id: f ? f.id : null, nombre: f ? f.nombre : '', tipo: f ? f.tipo : 'Gasto', monto: f ? String(f.monto) : '', categoria: f ? f.categoria : null,
-           cuenta: f ? f.cuenta : '', aCuenta: f ? (f.aCuenta || '') : '', dia: f && f.dia ? String(f.dia) : '', semanal: !!f && esSemanal(f), semana: f && esSemanal(f) ? diaSemanaFijo(f) : new Date().getDay(), activo: f ? f.activo !== false : true, err: '' };
+           cuenta: f ? f.cuenta : '', aCuenta: f ? (f.aCuenta || '') : '', dia: f && f.dia ? String(f.dia) : '', activo: f ? f.activo !== false : true, err: '' };
+  Object.assign(FORM, formCuando(f));
   abrirHoja(); pintarHoja(); enfocarTitulo();
 }
 function hojaFijo() {
@@ -2129,11 +2129,9 @@ function hojaFijo() {
   else h += '<div class="fl">Categoría</div><div class="pick" role="group" aria-label="Categoría">' + cats.map(c => '<button class="' + (FORM.categoria === c.nombre ? 'on' : '') + '" aria-pressed="' + (FORM.categoria === c.nombre) + '" ' + al('click', 'setForm', 'categoria', c.nombre) + '>' + emo(ICONO[c.nombre]) + esc(c.nombre) + '</button>').join('') + '</div>';
   h += '<div class="fl">' + (deudaFijo ? '¿De qué cuenta pagas?' : 'Cuenta') + '</div><div class="pick" role="group" aria-label="Cuenta"><button class="' + (!FORM.cuenta ? 'on' : '') + '" aria-pressed="' + (!FORM.cuenta) + '" ' + al('click', 'setForm', 'cuenta', '') + '>Preguntar cada vez</button>' +
     cs.map(c => '<button class="' + (esDeuda(c) ? 'debtacc' : '') + (FORM.cuenta === c.nombre ? ' on' : '') + '" aria-pressed="' + (FORM.cuenta === c.nombre) + '" ' + al('click', 'setForm', 'cuenta', c.nombre) + '>' + esc(c.nombre) + '</button>').join('') + '</div>';
-  h += '<div class="fl">¿Cada cuándo?</div><div class="seg" role="group" aria-label="Cada cuándo">' + [['Cada mes', false], ['Cada semana', true]].map(x => '<button class="' + (FORM.semanal === x[1] ? 'on' : '') + '" aria-pressed="' + (FORM.semanal === x[1]) + '" ' + al('click', 'setForm', 'semanal', x[1]) + '>' + x[0] + '</button>').join('') + '</div>';
-  if (FORM.semanal) h += '<div class="dias7" role="group" aria-label="Qué día">' + [1, 2, 3, 4, 5, 6, 0].map(d => '<button class="' + (FORM.semana === d ? 'on' : '') + '" aria-pressed="' + (FORM.semana === d) + '" aria-label="' + NOMBRE_DIA[d] + '" ' + al('click', 'setForm', 'semana', d) + '>' + NOMBRE_DIA[d].slice(0, 3) + '</button>').join('') + '</div>' +
-    '<p class="hint">Puedes registrarlo hasta 3 días antes o después y cuenta para esa semana. Si una semana no lo pagas, no pasa nada.</p>';
-  else h += '<div class="fl"><label for="fDia">Día del mes (opcional)</label></div><input id="fDia" class="inp" inputmode="numeric" placeholder="Ej. 2" value="' + esc(FORM.dia) + '" ' + al('input', 'campoForm', 'dia') + '>';
-  if (FORM.id && FORM.activo) h += '<button class="btn ghost block" style="margin-top:14px" ' + al('click', 'usarFijo', FORM.id) + '>Registrar el de ' + periodoFijo(DATA.fijos.find(x => x.id === FORM.id), hoy()).nombre + '</button>';
+  h += htmlCuando();
+  const guardado = FORM.id && DATA.fijos.find(x => x.id === FORM.id);       // al eliminarlo la hoja se pinta una vez más ya sin él
+  if (guardado && FORM.activo) h += '<button class="btn ghost block" style="margin-top:14px" ' + al('click', 'usarFijo', FORM.id) + '>Registrar el de ' + periodoFijo(guardado, hoy()).nombre + '</button>';
   if (FORM.id) h += '<button class="switch" role="switch" aria-checked="' + FORM.activo + '" ' + al('click', 'setForm', 'activo', !FORM.activo) + '><span><b>Activo</b><br><span class="muted">Si lo pausas, no cuenta como comprometido.</span></span><span class="knob" aria-hidden="true"></span></button>';
   if (FORM.err) h += '<div class="note red" style="margin-top:12px" role="alert">' + esc(FORM.err) + '</div>';
   h += '<div class="actbar">' + (FORM.id ? '<button class="btn danger" ' + al('click', 'borrarFijoForm') + '>Eliminar</button>' : '<button class="btn ghost" ' + al('click', 'cerrarHoja') + '>Cerrar</button>') + '<button class="btn" ' + al('click', 'guardarFijoForm') + '>Guardar</button></div>';
@@ -2144,18 +2142,21 @@ function guardarFijoForm() {
   if (!nombre) { FORM.err = 'Ponle nombre.'; return pintarHoja(); }
   if (monto <= 0) { FORM.err = 'Escribe el monto.'; return pintarHoja(); }
   if (FORM.tipo === 'Traspaso' ? !FORM.aCuenta : !FORM.categoria) { FORM.err = FORM.tipo === 'Traspaso' ? 'Elige a qué deuda va el pago.' : 'Elige una categoría.'; return pintarHoja(); }
-  const id = FORM.id || 'fijo-' + uid();
-  guardarSemanal(id, FORM.semanal ? FORM.semana : null);
+  if (FORM.cada === 'quincena' && !diasFormOk()) { FORM.err = 'Escribe los dos días de la quincena, del 1 al 31.'; return pintarHoja(); }
+  const id = FORM.id || 'fijo-' + uid(), conDiaMes = FORM.cada === 'mes' && dia >= 1 && dia <= 31;
+  // Un sueldo mensual sin día se marca aparte, porque si no se tomaría como quincena
+  guardarCuando(id, { semana: FORM.cada === 'semana' ? FORM.semana : null, quincena: FORM.cada === 'quincena' ? diasDelForm() : FORM.cada === 'mes' && !conDiaMes && FORM.tipo === 'Ingreso' ? false : null,
+    habil: FORM.habil && (conDiaMes || FORM.cada === 'quincena') });
   encolar('guardarFijo', [{ id, nombre: nombre, tipo: FORM.tipo, monto: monto, categoria: FORM.tipo === 'Traspaso' ? '' : FORM.categoria, cuenta: FORM.cuenta || '',
-    aCuenta: FORM.tipo === 'Traspaso' ? FORM.aCuenta : '', dia: !FORM.semanal && dia >= 1 && dia <= 31 ? dia : null, activo: FORM.activo }]);
+    aCuenta: FORM.tipo === 'Traspaso' ? FORM.aCuenta : '', dia: conDiaMes ? dia : null, activo: FORM.activo }]);
   cerrarHoja(); toast('Pago fijo guardado');
 }
 function borrarFijoForm() {
   const f = DATA.fijos.find(x => x.id === FORM.id); if (!f) return cerrarHoja();
-  const copia = Object.assign({}, f), ds = diaSemanaFijo(f);
-  guardarSemanal(f.id, null);
+  const copia = Object.assign({}, f), cuando = cuandoFijo(f);
+  guardarCuando(f.id, {});
   encolar('borrarFijo', [f.id]);
-  cerrarHoja(); toast(f.nombre + ' eliminado', { txt: 'Deshacer', fn: () => { guardarSemanal(copia.id, ds); encolar('guardarFijo', [copia]); } });
+  cerrarHoja(); toast(f.nombre + ' eliminado', { txt: 'Deshacer', fn: () => { guardarCuando(copia.id, cuando); encolar('guardarFijo', [copia]); } });
 }
 
 /* ---- Metas de ahorro ----
